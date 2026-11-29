@@ -136,6 +136,38 @@ class BiaSendMessageTest {
     assertEquals(response,row.path("response"));
   }
 
+  @ParameterizedTest(name="status opcional incompatível: {0}")
+  @ValueSource(strings={"null","false","true","-1","6","1.5","{}","[]",
+    "\"\"","\"UNKNOWN\"","\"400\"","\"1\"","\"pending\"","\" PENDING \""})
+  void statusOpcionalInvalidoMantemResultadoIndeterminado(String statusJson) throws Exception {
+    var response=JSON.createObjectNode();
+    response.set("key",JSON.valueToTree(Map.of("id","qa-status","fromMe",true,"remoteJid","550000000001@s.whatsapp.net")));
+    response.set("status",JSON.readTree(statusJson));
+    var data=Map.of("numero","550000000001","textoResposta","  Resposta QA  ","mensagem_origem_id",7,"message_id_atual","qa-status-input");
+    JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+    assertFalse(out.has("error")); assertRequest(out); assertEquals(1,out.path("result").size());
+    JsonNode row=out.path("result").get(0).path("json");
+    assertTrue(row.path("enviado").isBoolean()); assertFalse(row.path("enviado").asBoolean());
+    assertEquals("indeterminado",row.path("resultadoEnvio").asText());
+    assertEquals("Resposta da Evolution sem confirmação válida de envio",row.path("erroMensagem").asText());
+    assertEquals(response,row.path("erroBody")); assertFalse(row.has("response"));
+    assertEquals("550000000001",row.path("numero").asText());
+    assertEquals(7,row.path("mensagem_origem_id").asInt()); assertEquals("qa-status-input",row.path("message_id_atual").asText());
+    assertEquals("Resposta QA",row.path("textoResposta").asText());
+    assertEquals("Resposta QA",out.path("calls").get(0).path("body").path("text").asText());
+  }
+
+  @ParameterizedTest(name="status numérico conhecido: {0}")
+  @ValueSource(ints={1,2,3,4,5})
+  void statusNumericoConhecidoPreservaReciboSemAfirmarEntrega(int status) throws Exception {
+    var response=Map.of("key",Map.of("id","qa-status","fromMe",true,"remoteJid","550000000001@s.whatsapp.net"),"status",status);
+    JsonNode out=run(Map.of("numero","550000000001","textoResposta","Resposta QA"),Map.of("response",response));
+    assertFalse(out.has("error")); assertRequest(out); assertEquals(1,out.path("result").size());
+    JsonNode row=out.path("result").get(0).path("json");
+    assertTrue(row.path("enviado").isBoolean()); assertTrue(row.path("enviado").asBoolean());
+    assertEquals(JSON.valueToTree(response),row.path("response"));
+  }
+
   private static void assertRequest(JsonNode out) {
     assertEquals(1, out.path("calls").size(), "Uma tentativa; o stub não faz rede");
     JsonNode call = out.path("calls").get(0);

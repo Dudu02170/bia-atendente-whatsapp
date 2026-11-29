@@ -229,3 +229,16 @@ Reconfirmado localmente: response.key.id com remoteJid de outro telefone ou from
 Aceitação: nove recibos incompatíveis geram false/indeterminado, preservando corpo para inspeção e identidade da entrada, sem nova tentativa; dois recibos parcialmente informados e coerentes continuam aceitos. Onze regressões Java novas; 252 casos previstos, com os 241 anteriores mantidos. Treze vetores locais passaram. Execução completa no Actions/PR #2; reprodução cd qa && mvn --batch-mode --no-transfer-progress test (Java 17, Node 22, Maven, Docker).
 
 Limites: HTTP fictício, Code exportado via adaptador, sem runtime/item linking n8n ou serviço real. Não verifica entrega/leitura, não resolve LID nem garante ausência de envio em resultado contraditório. Reconciliar sem retry automático. Nenhuma migração, dependência ou dado/credencial real; mesmo PR #2/fix/schema-timestamp dependente do PR #1 aberto, sem merge/force-push. Próximas pendências: reserva durável/reconciliação e validação n8n isolada.
+
+
+## QA-BIA-024 — Status opcional inválido era aceito como confirmação
+
+Reconfirmado em `de4751f` com o Code real isolado: recibo com key.id válido e status null, false, -1, 1.5, objeto, texto desconhecido ou "400" gerava enviado=true. Um ID não torna um status incompatível uma confirmação válida.
+
+Correção: quando status está presente, exige um dos nomes exatos PENDING/SERVER_ACK/DELIVERY_ACK/READ/PLAYED ou inteiro de 1 a 5. Campo ausente mantém recibo mínimo compatível. Valores nulos, booleanos, desconhecidos, fracionários, texto numérico ou nomes modificados ficam indeterminados, preservando corpo/identidade/texto e uma única tentativa, sem retry. Mantém rejeição de erro/ID/identidade anteriores. Somente Code Enviar mensagem mudou; grafo, outros nós, SQL/schema e dados não mudam.
+
+Contrato consultado na versão fixada: https://github.com/evolution-foundation/evolution-api/blob/cd800f2976e1e5b682fbf86a01ee4d85ae61f370/src/utils/renderStatus.ts mapeia 0=ERROR e 1..5 aos cinco estados conhecidos. A validação local aceita somente os estados não erro; não infere sucesso a partir de status HTTP textual.
+
+Aceitação: 14 casos incompatíveis geram enviado=false booleano/resultado indeterminado, mantêm erroBody e metadados, e não retornam recibo confirmado. Cinco estados numéricos válidos preservam o corpo sem afirmar entrega/leitura. Dezenove regressões Java novas, remetente passa a 60 casos e suíte a 271, mantendo os 252 anteriores (79 PostgreSQL). Vinte e seis vetores locais, sintaxe e diff aprovados; Maven/Docker indisponíveis localmente, evidência integral no Actions/PR #2.
+
+Limites: HTTP fictício e Code exportado via adaptador; não executa runtime/item linking n8n, Evolution/WhatsApp/IA reais ou envio externo. Recibo incompatível pode acompanhar envio já ocorrido: reconciliar sem retry automático. Reserva durável/reconciliação e execução n8n isolada seguem pendentes. Mesmo PR #2/fix/schema-timestamp dependente do PR #1 aberto; sem merge/force-push, migração, serviço/dependência nova ou dado/credencial real. Executar cd qa && mvn --batch-mode --no-transfer-progress test (Java 17, Node 22, Maven, Docker).
