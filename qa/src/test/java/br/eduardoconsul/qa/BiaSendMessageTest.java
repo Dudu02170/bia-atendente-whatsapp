@@ -168,6 +168,45 @@ class BiaSendMessageTest {
     assertEquals(JSON.valueToTree(response),row.path("response"));
   }
 
+  @ParameterizedTest(name="rejeição HTTP sem Error: {0}")
+  @ValueSource(strings={"null","false","0","\"Falha textual QA\"","\"  \"","{}",
+    "{\"message\":false}","{\"message\":\"\"}","{\"message\":\"  \"}","{\"message\":42}"})
+  void rejeicaoNaoPadronizadaRetornaDiagnosticoSemLancarOuRepetir(String failureJson) throws Exception {
+    JsonNode failure=JSON.readTree(failureJson);
+    var data=Map.of("numero","550000000001","textoResposta","  Resposta QA  ","mensagem_origem_id",7,"message_id_atual","qa-throw");
+    JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("throwValue",failure));
+    assertFalse(out.has("error")); assertRequest(out); assertEquals(1,out.path("result").size());
+    JsonNode row=out.path("result").get(0).path("json");
+    assertTrue(row.path("enviado").isBoolean()); assertFalse(row.path("enviado").asBoolean());
+    assertEquals("indeterminado",row.path("resultadoEnvio").asText());
+    String message=failure.isTextual()&&!failure.asText().isBlank()?failure.asText():"Falha ao solicitar envio à Evolution";
+    assertEquals(message,row.path("erroMensagem").asText());
+    assertTrue(row.has("erroBody")); assertEquals(failure,row.path("erroBody"),"Preserva inclusive null/false/zero para inspeção");
+    assertFalse(row.has("response")); assertFalse(row.has("erroStatus"));
+    assertEquals(7,row.path("mensagem_origem_id").asInt()); assertEquals("qa-throw",row.path("message_id_atual").asText());
+    assertEquals("550000000001",row.path("numero").asText()); assertEquals("Resposta QA",row.path("textoResposta").asText());
+    assertEquals(out.path("calls").get(0).path("body"),row.path("bodyEnviado"));
+  }
+
+  @ParameterizedTest(name="corpo de erro falsy: {0}")
+  @ValueSource(strings={"null","false","0","\"\""})
+  void corpoDeErroPreservaValorLiteralEStatusEmUmaTentativa(String bodyJson) throws Exception {
+    JsonNode body=JSON.readTree(bodyJson);
+    var failure=JSON.createObjectNode().put("message","Falha com corpo QA").put("error","Fallback QA").put("cause","Causa QA");
+    failure.putObject("response").put("statusCode",503).set("body",body);
+    var data=Map.of("numero","550000000001","textoResposta","Resposta QA","mensagem_origem_id",7,"message_id_atual","qa-body");
+    JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("throwValue",failure));
+    assertFalse(out.has("error")); assertRequest(out); assertEquals(1,out.path("result").size());
+    JsonNode row=out.path("result").get(0).path("json");
+    assertTrue(row.path("enviado").isBoolean()); assertFalse(row.path("enviado").asBoolean());
+    assertEquals("indeterminado",row.path("resultadoEnvio").asText());
+    assertEquals("Falha com corpo QA",row.path("erroMensagem").asText()); assertEquals(503,row.path("erroStatus").asInt());
+    assertTrue(row.has("erroBody")); assertEquals(body,row.path("erroBody")); assertFalse(row.has("response"));
+    assertEquals(7,row.path("mensagem_origem_id").asInt()); assertEquals("qa-body",row.path("message_id_atual").asText());
+    assertEquals("550000000001",row.path("numero").asText()); assertEquals("Resposta QA",row.path("textoResposta").asText());
+    assertEquals(out.path("calls").get(0).path("body"),row.path("bodyEnviado"));
+  }
+
   private static void assertRequest(JsonNode out) {
     assertEquals(1, out.path("calls").size(), "Uma tentativa; o stub não faz rede");
     JsonNode call = out.path("calls").get(0);

@@ -14,6 +14,7 @@ vm.runInContext(`
   const helpers = Object.freeze({
     async httpRequest(options) {
       calls.push(options);
+      if (Object.prototype.hasOwnProperty.call(fixture.http, 'throwValue')) throw fixture.http.throwValue;
       if (fixture.http.error) {
         const error = new Error(fixture.http.error);
         if (fixture.http.status) error.statusCode = fixture.http.status;

@@ -141,3 +141,6 @@ A fonte Baileys fixada da Evolution preserva a chave recebida: https://github.co
 
 ### Status do recibo de envio
 Se o recibo informar status, Enviar mensagem exige um dos estados não erro conhecidos (PENDING, SERVER_ACK, DELIVERY_ACK, READ, PLAYED) ou inteiro de 1 a 5. Status nulo, de tipo incompatível ou desconhecido mantém resultado indeterminado com corpo bruto para inspeção; não reenvia automaticamente. Status ausente continua compatível com recibo mínimo identificado. Isso não comprova entrega/leitura; reservas de envio e reconciliação durável seguem pendentes.
+
+## Diagnóstico quando o HTTP rejeita
+Enviar mensagem trata também rejeições com valores primitivos e preserva response.body/error/cause presentes, incluindo valores vazios. Retorna enviado=false e resultadoEnvio=indeterminado com a identidade/corpo da tentativa, sem retry. Isso não prova que a mensagem deixou de ser aceita pelo serviço: inspecione/reconcilie antes de considerar reenvio. A validação automatizada executa o Code exportado com HTTP fictício, sem runtime n8n ou serviço real; detalhes em qa/KNOWN_ISSUES.md (QA-BIA-025).
