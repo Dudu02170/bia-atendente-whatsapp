@@ -100,6 +100,47 @@ class BiaInputFilterTest {
     );
   }
 
+  @ParameterizedTest(name="descarta NUL em {0}")
+  @ValueSource(strings={"conversation","extended","image","video","pushName","id","messageType"})
+  void textoComNulNaoChegaAosNosDePersistencia(String field) throws Exception {
+    ObjectNode event=validEvent();
+    String invalid="Antes"+(char)0+"Depois";
+    ObjectNode data=(ObjectNode)event.path("data");
+    if (field.equals("id")) ((ObjectNode)data.path("key")).put("id",invalid);
+    else if (field.equals("pushName")||field.equals("messageType")) data.put(field,invalid);
+    else setTextChannel(data,field,invalid);
+    JsonNode original=event.deepCopy();
+    assertEquals(0,runFilter(event).size());
+    assertEquals(0,runFilter(JSON.createObjectNode().set("body",event)).size());
+    assertEquals(original,event,"Não corrige o ID/conteúdo silenciosamente nem altera a fixture");
+  }
+
+  @Test void preservaQuebrasTabulacaoApostrofosUnicodeEMetadadosSemNul() throws Exception {
+    String text="Olá D'Ávila QA\nLinha\t😊",name="D'Ávila 😊 QA",id="qa'id-sem-nul",type="tipo'QA";
+    for(String channel:new String[]{"conversation","extended","image","video"}) {
+      ObjectNode event=validEvent(),data=(ObjectNode)event.path("data");
+      setTextChannel(data,channel,"  "+text+"  ");
+      data.put("pushName",name).put("messageType",type);((ObjectNode)data.path("key")).put("id",id);
+      JsonNode original=event.deepCopy(),result=runFilter(JSON.createObjectNode().set("body",event));
+      assertEquals(1,result.size());JsonNode row=result.get(0).path("json");
+      assertEquals(text,row.path("mensagem").asText());assertEquals(name,row.path("nome").asText());
+      assertEquals(name,row.path("pushName").asText());assertEquals(id,row.path("messageId").asText());
+      assertEquals(type,row.path("tipoMensagem").asText());assertEquals("550000000001",row.path("numero").asText());
+      assertEquals(1700000000L,row.path("timestamp").asLong());assertEquals(original,event);
+    }
+  }
+
+  private static void setTextChannel(ObjectNode data,String channel,String text) {
+    ObjectNode message=(ObjectNode)data.path("message");message.removeAll();
+    switch(channel) {
+      case "conversation" -> message.put("conversation",text);
+      case "extended" -> message.putObject("extendedTextMessage").put("text",text);
+      case "image" -> message.putObject("imageMessage").put("caption",text);
+      case "video" -> message.putObject("videoMessage").put("caption",text);
+      default -> fail("Canal QA desconhecido");
+    }
+  }
+
   private static ObjectNode validEvent() {
     ObjectNode event = JSON.createObjectNode().put("event", "messages.upsert");
     ObjectNode data = event.putObject("data");

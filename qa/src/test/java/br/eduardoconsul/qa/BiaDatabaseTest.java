@@ -68,6 +68,26 @@ class BiaDatabaseTest {
       }
     }
   }
+  @Test void postgresRecusaNulEPreservaMensagemValidaSemInsercaoParcial() throws Exception {
+    try(var pg=new PostgreSQLContainer("postgres:16-alpine").withDatabaseName("bia_qa").withUsername("qa").withPassword("qa-local-only")) {
+      pg.start();
+      try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());var s=c.createStatement()) {
+        s.execute(Files.readString(Path.of("../sql/01-schema.sql")));
+        String valid="Olá D'Ávila QA\nLinha\t😊";
+        try(var insert=c.prepareStatement("INSERT INTO mensagens_whatsapp (telefone,role,mensagem,message_id) VALUES (?,'user',?,?)")) {
+          insert.setString(1,"550000000001");insert.setString(2,valid);insert.setString(3,"qa-valid-nul-check");
+          assertEquals(1,insert.executeUpdate());
+          insert.setString(2,"Antes"+(char)0+"Depois");insert.setString(3,"qa-invalid-nul-check");
+          SQLException error=assertThrows(SQLException.class,()->insert.executeUpdate());
+          assertEquals("22021",error.getSQLState());
+        }
+        try(var rs=s.executeQuery("SELECT mensagem,message_id FROM mensagens_whatsapp ORDER BY id")) {
+          assertTrue(rs.next());assertEquals(valid,rs.getString("mensagem"));assertEquals("qa-valid-nul-check",rs.getString("message_id"));
+          assertFalse(rs.next(),"Entrada recusada não cria uma linha parcial nem altera a válida");
+        }
+      }
+    }
+  }
   private static void assertSqlState(Statement statement,String state,String sql) {
     SQLException error=assertThrows(SQLException.class,()->statement.executeUpdate(sql));
     assertEquals(state,error.getSQLState());

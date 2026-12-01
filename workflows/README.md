@@ -144,3 +144,6 @@ Se o recibo informar status, Enviar mensagem exige um dos estados não erro conh
 
 ## Diagnóstico quando o HTTP rejeita
 Enviar mensagem trata também rejeições com valores primitivos e preserva response.body/error/cause presentes, incluindo valores vazios. Retorna enviado=false e resultadoEnvio=indeterminado com a identidade/corpo da tentativa, sem retry. Isso não prova que a mensagem deixou de ser aceita pelo serviço: inspecione/reconcilie antes de considerar reenvio. A validação automatizada executa o Code exportado com HTTP fictício, sem runtime n8n ou serviço real; detalhes em qa/KNOWN_ISSUES.md (QA-BIA-025).
+
+### Entrada textual compatível com PostgreSQL
+O filtro descarta eventos cujo texto extraído, nome, ID ou tipo contenha NUL (código zero), antes de consultas ou envio. Não remove o caractere para reutilizar uma identidade alterada; demais campos textuais válidos, quebras de linha/tabulação e Unicode permanecem. Não há reparo, quarentena ou retry automático. QA-BIA-026 em qa/KNOWN_ISSUES.md descreve regressões isoladas do Code e o teste PostgreSQL/JDBC descartável; não é validação do runtime n8n nem de serviços externos.
