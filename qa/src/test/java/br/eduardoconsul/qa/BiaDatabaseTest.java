@@ -88,6 +88,31 @@ class BiaDatabaseTest {
       }
     }
   }
+  @Test void telefoneDeVinteCaracteresPersisteEExcessoNaoCriaLinhaParcial() throws Exception {
+    try(var pg=new PostgreSQLContainer("postgres:16-alpine").withDatabaseName("bia_qa").withUsername("qa").withPassword("qa-local-only")) {
+      pg.start();
+      try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());var s=c.createStatement()) {
+        s.execute(Files.readString(Path.of("../sql/01-schema.sql")));
+        String valid="5".repeat(20),invalid="5".repeat(21);
+        try(var lead=c.prepareStatement("INSERT INTO leads (telefone,nome) VALUES (?,'Lead limite QA')");
+            var history=c.prepareStatement("INSERT INTO mensagens (telefone,direcao,conteudo) VALUES (?,'entrada','Conteúdo limite QA')")) {
+          lead.setString(1,valid);assertEquals(1,lead.executeUpdate());
+          history.setString(1,valid);assertEquals(1,history.executeUpdate());
+          lead.setString(1,invalid);SQLException leadError=assertThrows(SQLException.class,()->lead.executeUpdate());
+          assertEquals("22001",leadError.getSQLState());
+          history.setString(1,invalid);SQLException historyError=assertThrows(SQLException.class,()->history.executeUpdate());
+          assertEquals("22001",historyError.getSQLState());
+        }
+        try(var rs=s.executeQuery("SELECT telefone,nome FROM leads ORDER BY id")) {
+          assertTrue(rs.next());assertEquals(valid,rs.getString("telefone"));assertEquals("Lead limite QA",rs.getString("nome"));assertFalse(rs.next());
+        }
+        try(var rs=s.executeQuery("SELECT telefone,direcao,conteudo FROM mensagens ORDER BY id")) {
+          assertTrue(rs.next());assertEquals(valid,rs.getString("telefone"));assertEquals("entrada",rs.getString("direcao"));
+          assertEquals("Conteúdo limite QA",rs.getString("conteudo"));assertFalse(rs.next(),"Excesso não trunca nem deixa histórico parcial");
+        }
+      }
+    }
+  }
   private static void assertSqlState(Statement statement,String state,String sql) {
     SQLException error=assertThrows(SQLException.class,()->statement.executeUpdate(sql));
     assertEquals(state,error.getSQLState());

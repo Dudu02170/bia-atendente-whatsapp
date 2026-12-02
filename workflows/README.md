@@ -147,3 +147,6 @@ Enviar mensagem trata também rejeições com valores primitivos e preserva resp
 
 ### Entrada textual compatível com PostgreSQL
 O filtro descarta eventos cujo texto extraído, nome, ID ou tipo contenha NUL (código zero), antes de consultas ou envio. Não remove o caractere para reutilizar uma identidade alterada; demais campos textuais válidos, quebras de linha/tabulação e Unicode permanecem. Não há reparo, quarentena ou retry automático. QA-BIA-026 em qa/KNOWN_ISSUES.md descreve regressões isoladas do Code e o teste PostgreSQL/JDBC descartável; não é validação do runtime n8n nem de serviços externos.
+
+### Telefone compatível com o histórico
+O filtro recusa JIDs cuja parte numérica exceda 20 caracteres, o limite já existente em mensagens.telefone. Não trunca o número nem transforma uma identidade para fazê-la caber no banco. Números de 1 a 20 antes aceitos mantêm o comportamento; isso não valida a existência de um contato WhatsApp. Eventos recusados não geram itens no filtro, sem quarentena/retry automático. Não há mudança de schema ou migração; QA-BIA-027 descreve testes isolados do Code e PostgreSQL/JDBC descartável, sem runtime n8n ou serviço real.

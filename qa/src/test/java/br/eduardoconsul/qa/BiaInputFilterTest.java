@@ -130,6 +130,36 @@ class BiaInputFilterTest {
     }
   }
 
+  @ParameterizedTest(name="telefone acima do limite do histórico: {0} dígitos")
+  @ValueSource(ints={21,40})
+  void telefoneLongoNaoChegaAosNosDePersistenciaSemTruncar(int length) throws Exception {
+    ObjectNode event=withJid("5".repeat(length)+"@s.whatsapp.net");
+    JsonNode original=event.deepCopy();
+    assertEquals(0,runFilter(event).size());
+    assertEquals(0,runFilter(JSON.createObjectNode().set("body",event)).size());
+    assertEquals(original,event,"Não trunca nem troca a identidade recebida");
+  }
+
+  @ParameterizedTest(name="compatibilidade do limite textual: {0} dígitos")
+  @ValueSource(ints={1,20})
+  void telefoneDentroDoLimitePreservaIdentidadeEMetadadosNosQuatroCanais(int length) throws Exception {
+    String number="5".repeat(length),jid=number+"@s.whatsapp.net",text="Olá D'Ávila QA\nLinha\t😊";
+    for(String channel:new String[]{"conversation","extended","image","video"}) {
+      ObjectNode event=withJid(jid),data=(ObjectNode)event.path("data");
+      setTextChannel(data,channel,"  "+text+"  ");data.put("messageType",channel);
+      JsonNode original=event.deepCopy();
+      for(JsonNode input:new JsonNode[]{event,JSON.createObjectNode().set("body",event)}) {
+        JsonNode result=runFilter(input);assertEquals(1,result.size());JsonNode row=result.get(0).path("json");
+        assertEquals(number,row.path("numero").asText());assertEquals(jid,row.path("remoteJid").asText());
+        assertEquals(text,row.path("mensagem").asText());assertEquals("Pessoa QA",row.path("nome").asText());
+        assertEquals("Pessoa QA",row.path("pushName").asText());assertEquals("qa-message-1",row.path("messageId").asText());
+        assertEquals(channel,row.path("tipoMensagem").asText());assertEquals(1700000000L,row.path("timestamp").asLong());
+        assertEquals("2023-11-14T22:13:20.000Z",row.path("dataHora").asText());
+      }
+      assertEquals(original,event);
+    }
+  }
+
   private static void setTextChannel(ObjectNode data,String channel,String text) {
     ObjectNode message=(ObjectNode)data.path("message");message.removeAll();
     switch(channel) {
