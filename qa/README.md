@@ -208,3 +208,6 @@ QA-BIA-026 recusa NUL no texto extraído/nome/ID/tipo sem sanitizar silenciosame
 
 ## Limite textual do telefone antes da persistência
 QA-BIA-027: filtro recusa JID numérico acima dos 20 caracteres suportados pelo histórico mensagens, sem truncar. Quatro regressões parametrizadas cobrem 21/40 recusados e 1/20 preservados nos quatro canais, eventos diretos/body e payload intacto. Um JDBC adicional valida limites reais de leads/mensagens no schema PostgreSQL descartável (20 preservado, 21 com 22001 sem linha parcial). Total previsto 299 Java/JUnit: 50 filtro, 81 PostgreSQL, demais classes e 294 casos anteriores mantidos. Não valida existência de número, runtime n8n ou serviço externo; não faz envio. Critérios em KNOWN_ISSUES.md e resultado/logs no Actions/PR #2.
+
+## Recibo com identidade textual incompatível
+QA-BIA-028: três casos Java parametrizados verificam NUL no início/meio/fim do ID do recibo, sem confirmar/sanitizar identidade ou repetir HTTP. Um positivo conserva três IDs sem NUL com caracteres literais. Total previsto 303 Java/JUnit (78 remetente, 81 PostgreSQL), mantendo os 299 anteriores. HTTP/autorização são fictícios; Code exportado não executa runtime n8n nem serviço real. Resultado indeterminado exige inspeção/reconciliação, sem retry automático. Critérios/limites em KNOWN_ISSUES.md; logs e resultado integral no Actions/PR #2.

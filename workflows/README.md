@@ -150,3 +150,6 @@ O filtro descarta eventos cujo texto extraído, nome, ID ou tipo contenha NUL (c
 
 ### Telefone compatível com o histórico
 O filtro recusa JIDs cuja parte numérica exceda 20 caracteres, o limite já existente em mensagens.telefone. Não trunca o número nem transforma uma identidade para fazê-la caber no banco. Números de 1 a 20 antes aceitos mantêm o comportamento; isso não valida a existência de um contato WhatsApp. Eventos recusados não geram itens no filtro, sem quarentena/retry automático. Não há mudança de schema ou migração; QA-BIA-027 descreve testes isolados do Code e PostgreSQL/JDBC descartável, sem runtime n8n ou serviço real.
+
+### Recibo com NUL no identificador
+Enviar mensagem não confirma recibos cujo key.id contenha NUL, incompatível com o histórico PostgreSQL. Preserva o corpo em erroBody e retorna resultado indeterminado sem alterar o ID ou repetir a tentativa. Como a requisição já ocorreu, isso não significa que nada foi enviado: reconciliar antes de considerar reenvio. IDs sem NUL mantêm o valor literal e as validações anteriores. Regressões isoladas e limites em qa/KNOWN_ISSUES.md (QA-BIA-028); não é execução do runtime n8n ou serviço real.

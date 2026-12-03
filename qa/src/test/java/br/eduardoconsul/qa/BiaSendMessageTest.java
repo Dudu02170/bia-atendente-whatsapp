@@ -207,6 +207,43 @@ class BiaSendMessageTest {
     assertEquals(out.path("calls").get(0).path("body"),row.path("bodyEnviado"));
   }
 
+
+  @ParameterizedTest(name="NUL no identificador do recibo: posição {0}")
+  @ValueSource(ints={0,1,2})
+  void idDoReciboComNulMantemResultadoIndeterminadoSemReenvio(int position) throws Exception {
+    String id=switch(position) {
+      case 0 -> (char)0+"qa-receipt";
+      case 1 -> "qa"+(char)0+"receipt";
+      default -> "qa-receipt"+(char)0;
+    };
+    var response=Map.of("key",Map.of("id",id,"fromMe",true,"remoteJid","550000000001@s.whatsapp.net"),"status","PENDING");
+    var data=Map.of("numero","550000000001","textoResposta","  Resposta QA  ","mensagem_origem_id",7,"message_id_atual","qa-nul-receipt");
+    JsonNode original=JSON.valueToTree(response);
+    JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+    assertFalse(out.has("error")); assertRequest(out); assertEquals(1,out.path("result").size());
+    JsonNode row=out.path("result").get(0).path("json");
+    assertTrue(row.path("enviado").isBoolean()); assertFalse(row.path("enviado").asBoolean());
+    assertEquals("indeterminado",row.path("resultadoEnvio").asText());
+    assertEquals("Resposta da Evolution sem confirmação válida de envio",row.path("erroMensagem").asText());
+    assertEquals(original,row.path("erroBody"),"Não remove NUL para transformar a identidade recebida");
+    assertEquals(original,JSON.valueToTree(response)); assertFalse(row.has("response"));
+    assertEquals("550000000001",row.path("numero").asText()); assertEquals(7,row.path("mensagem_origem_id").asInt());
+    assertEquals("qa-nul-receipt",row.path("message_id_atual").asText()); assertEquals("Resposta QA",row.path("textoResposta").asText());
+    assertEquals(out.path("calls").get(0).path("body"),row.path("bodyEnviado"));
+  }
+
+  @Test void idSemNulPreservaCaracteresLiteraisSemSanitizarRecibo() throws Exception {
+    for(String id:new String[]{"qa'id-Á😊","qa-id\n\tfim"," qa-id-com-espacos "}) {
+      var response=Map.of("key",Map.of("id",id,"fromMe",true,"remoteJid","550000000001@s.whatsapp.net"),"status","PENDING");
+      JsonNode out=run(Map.of("numero","550000000001","textoResposta","Resposta QA"),Map.of("response",response));
+      assertFalse(out.has("error")); assertRequest(out); assertEquals(1,out.path("result").size());
+      JsonNode row=out.path("result").get(0).path("json");
+      assertTrue(row.path("enviado").isBoolean()); assertTrue(row.path("enviado").asBoolean());
+      assertEquals(JSON.valueToTree(response),row.path("response")); assertEquals(id,row.path("response").path("key").path("id").asText());
+      assertFalse(row.has("erroBody")); assertEquals("550000000001",row.path("numero").asText());
+    }
+  }
+
   private static void assertRequest(JsonNode out) {
     assertEquals(1, out.path("calls").size(), "Uma tentativa; o stub não faz rede");
     JsonNode call = out.path("calls").get(0);
