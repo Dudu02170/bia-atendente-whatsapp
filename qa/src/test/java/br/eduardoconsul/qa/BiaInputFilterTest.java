@@ -100,12 +100,187 @@ class BiaInputFilterTest {
     );
   }
 
+  @ParameterizedTest(name="descarta NUL em {0}")
+  @ValueSource(strings={"conversation","extended","image","video","pushName","id","messageType"})
+  void textoComNulNaoChegaAosNosDePersistencia(String field) throws Exception {
+    ObjectNode event=validEvent();
+    String invalid="Antes"+(char)0+"Depois";
+    ObjectNode data=(ObjectNode)event.path("data");
+    if (field.equals("id")) ((ObjectNode)data.path("key")).put("id",invalid);
+    else if (field.equals("pushName")||field.equals("messageType")) data.put(field,invalid);
+    else setTextChannel(data,field,invalid);
+    JsonNode original=event.deepCopy();
+    assertEquals(0,runFilter(event).size());
+    assertEquals(0,runFilter(JSON.createObjectNode().set("body",event)).size());
+    assertEquals(original,event,"Não corrige o ID/conteúdo silenciosamente nem altera a fixture");
+  }
+
+  @Test void preservaQuebrasTabulacaoApostrofosUnicodeEMetadadosSemNul() throws Exception {
+    String text="Olá D'Ávila QA\nLinha\t😊",name="D'Ávila 😊 QA",id="qa'id-sem-nul",type="tipo'QA";
+    for(String channel:new String[]{"conversation","extended","image","video"}) {
+      ObjectNode event=validEvent(),data=(ObjectNode)event.path("data");
+      setTextChannel(data,channel,"  "+text+"  ");
+      data.put("pushName",name).put("messageType",type);((ObjectNode)data.path("key")).put("id",id);
+      JsonNode original=event.deepCopy(),result=runFilter(JSON.createObjectNode().set("body",event));
+      assertEquals(1,result.size());JsonNode row=result.get(0).path("json");
+      assertEquals(text,row.path("mensagem").asText());assertEquals(name,row.path("nome").asText());
+      assertEquals(name,row.path("pushName").asText());assertEquals(id,row.path("messageId").asText());
+      assertEquals(type,row.path("tipoMensagem").asText());assertEquals("550000000001",row.path("numero").asText());
+      assertEquals(1700000000L,row.path("timestamp").asLong());assertEquals(original,event);
+    }
+  }
+
+  @ParameterizedTest(name="telefone acima do limite do histórico: {0} dígitos")
+  @ValueSource(ints={21,40})
+  void telefoneLongoNaoChegaAosNosDePersistenciaSemTruncar(int length) throws Exception {
+    ObjectNode event=withJid("5".repeat(length)+"@s.whatsapp.net");
+    JsonNode original=event.deepCopy();
+    assertEquals(0,runFilter(event).size());
+    assertEquals(0,runFilter(JSON.createObjectNode().set("body",event)).size());
+    assertEquals(original,event,"Não trunca nem troca a identidade recebida");
+  }
+
+  @ParameterizedTest(name="compatibilidade do limite textual: {0} dígitos")
+  @ValueSource(ints={1,20})
+  void telefoneDentroDoLimitePreservaIdentidadeEMetadadosNosQuatroCanais(int length) throws Exception {
+    String number="5".repeat(length),jid=number+"@s.whatsapp.net",text="Olá D'Ávila QA\nLinha\t😊";
+    for(String channel:new String[]{"conversation","extended","image","video"}) {
+      ObjectNode event=withJid(jid),data=(ObjectNode)event.path("data");
+      setTextChannel(data,channel,"  "+text+"  ");data.put("messageType",channel);
+      JsonNode original=event.deepCopy();
+      for(JsonNode input:new JsonNode[]{event,JSON.createObjectNode().set("body",event)}) {
+        JsonNode result=runFilter(input);assertEquals(1,result.size());JsonNode row=result.get(0).path("json");
+        assertEquals(number,row.path("numero").asText());assertEquals(jid,row.path("remoteJid").asText());
+        assertEquals(text,row.path("mensagem").asText());assertEquals("Pessoa QA",row.path("nome").asText());
+        assertEquals("Pessoa QA",row.path("pushName").asText());assertEquals("qa-message-1",row.path("messageId").asText());
+        assertEquals(channel,row.path("tipoMensagem").asText());assertEquals(1700000000L,row.path("timestamp").asLong());
+        assertEquals("2023-11-14T22:13:20.000Z",row.path("dataHora").asText());
+      }
+      assertEquals(original,event);
+    }
+  }
+
+
+  @ParameterizedTest(name="surrogate UTF-16 isolado: {0}")
+  @ValueSource(ints={0xD800,0xDC00})
+  void textoUnicodeIncompletoNaoChegaAPersistenciaSemReparo(int unit) throws Exception {
+    String surrogate=String.valueOf((char)unit);
+    for(String invalid:new String[]{surrogate+"QA","Antes"+surrogate+"Depois","QA"+surrogate}) {
+      for(String field:new String[]{"conversation","extended","image","video","pushName","id","messageType"}) {
+        ObjectNode event=validEvent(),data=(ObjectNode)event.path("data");
+        if(field.equals("id"))((ObjectNode)data.path("key")).put("id",invalid);
+        else if(field.equals("pushName")||field.equals("messageType"))data.put(field,invalid);
+        else setTextChannel(data,field,invalid);
+        JsonNode original=event.deepCopy();
+        assertEquals(0,runFilter(event).size(),field+" não pode produzir texto reparado silenciosamente");
+        assertEquals(0,runFilter(JSON.createObjectNode().set("body",event)).size(),field);
+        assertEquals(original,event,"Não altera identidade/conteúdo da fixture");
+      }
+    }
+  }
+
+  @Test void paresUnicodeCompletosPreservamEmojisELimitesNosQuatroCanais() throws Exception {
+    for(String unicode:new String[]{"😊","𐀀","􏿿","😊😊"}) {
+      String text=unicode+" D'Ávila QA\nLinha\t"+unicode,name=unicode+" Pessoa QA",id="qa-"+unicode,type="tipo-"+unicode;
+      for(String channel:new String[]{"conversation","extended","image","video"}) {
+        ObjectNode event=validEvent(),data=(ObjectNode)event.path("data");
+        setTextChannel(data,channel,"  "+text+"  ");data.put("pushName",name).put("messageType",type);
+        ((ObjectNode)data.path("key")).put("id",id);JsonNode original=event.deepCopy();
+        for(JsonNode input:new JsonNode[]{event,JSON.createObjectNode().set("body",event)}) {
+          JsonNode result=runFilter(input);assertEquals(1,result.size());JsonNode row=result.get(0).path("json");
+          assertEquals(text,row.path("mensagem").asText());assertEquals(name,row.path("nome").asText());
+          assertEquals(name,row.path("pushName").asText());assertEquals(id,row.path("messageId").asText());
+          assertEquals(type,row.path("tipoMensagem").asText());assertEquals("550000000001",row.path("numero").asText());
+          assertEquals("550000000001@s.whatsapp.net",row.path("remoteJid").asText());
+          assertEquals(1700000000L,row.path("timestamp").asLong());assertEquals("2023-11-14T22:13:20.000Z",row.path("dataHora").asText());
+        }
+        assertEquals(original,event);
+      }
+    }
+  }
+
+  private static void setTextChannel(ObjectNode data,String channel,String text) {
+    ObjectNode message=(ObjectNode)data.path("message");message.removeAll();
+    switch(channel) {
+      case "conversation" -> message.put("conversation",text);
+      case "extended" -> message.putObject("extendedTextMessage").put("text",text);
+      case "image" -> message.putObject("imageMessage").put("caption",text);
+      case "video" -> message.putObject("videoMessage").put("caption",text);
+      default -> fail("Canal QA desconhecido");
+    }
+  }
+
   private static ObjectNode validEvent() {
     ObjectNode event = JSON.createObjectNode().put("event", "messages.upsert");
     ObjectNode data = event.putObject("data");
     data.putObject("key").put("fromMe", false).put("remoteJid", "550000000001@s.whatsapp.net").put("id", "qa-message-1");
     data.putObject("message").put("conversation", "  Olá QA  ");
     data.put("pushName", "Pessoa QA").put("messageTimestamp", 1700000000L);
+    return event;
+  }
+
+  @ParameterizedTest(name = "rejeita entrada malformada: {0}")
+  @MethodSource("invalidEvents")
+  void rejeitaEntradaMalformadaSemLancarExcecaoOuGerarSaida(String reason, JsonNode input) throws Exception {
+    assertEquals(0, runFilter(input).size(), reason);
+  }
+
+  static Stream<Arguments> invalidEvents() {
+    var nodes = JSON.getNodeFactory();
+    return Stream.of(
+      Arguments.of("entrada nula", nodes.nullNode()),
+      Arguments.of("entrada textual", nodes.textNode("QA")),
+      Arguments.of("body em array", JSON.createObjectNode().set("body", JSON.createArrayNode())),
+      Arguments.of("data numérico", withDataValue(null, nodes.numberNode(123))),
+      Arguments.of("data em array", withDataValue(null, JSON.createArrayNode())),
+      Arguments.of("key numérica", withDataValue("key", nodes.numberNode(123))),
+      Arguments.of("key em array", withDataValue("key", JSON.createArrayNode())),
+      Arguments.of("message textual", withDataValue("message", nodes.textNode("QA"))),
+      Arguments.of("JID numérico", withKeyValue("remoteJid", nodes.numberNode(123))),
+      Arguments.of("JID em objeto", withKeyValue("remoteJid", JSON.createObjectNode())),
+      Arguments.of("texto numérico", withConversation(nodes.numberNode(123))),
+      Arguments.of("texto em objeto", withConversation(JSON.createObjectNode())),
+      Arguments.of("timestamp não numérico", withDataValue("messageTimestamp", nodes.textNode("invalido"))),
+      Arguments.of("timestamp fora do intervalo de Date", withDataValue("messageTimestamp", nodes.numberNode(1e30))),
+      Arguments.of("timestamp em objeto", withDataValue("messageTimestamp", JSON.createObjectNode())),
+      Arguments.of("timestamp vazio", withDataValue("messageTimestamp", nodes.textNode("   "))),
+      Arguments.of("JID sem número", withJid("@s.whatsapp.net")),
+      Arguments.of("JID com sufixo de outro domínio", withJid("550000000001@s.whatsapp.net.example.test")),
+      Arguments.of("JID com prefixo textual", withJid("qa550000000001@s.whatsapp.net")),
+      Arguments.of("fromMe textual", withKeyValue("fromMe", nodes.textNode("true"))),
+      Arguments.of("pushName em objeto", withDataValue("pushName", JSON.createObjectNode())),
+      Arguments.of("messageId em array", withKeyValue("id", JSON.createArrayNode())),
+      Arguments.of("tipo numérico", withDataValue("messageType", nodes.numberNode(123)))
+    );
+  }
+
+  @Test void preservaTimestampNumericoEmTextoNormalizandoParaNumero() throws Exception {
+    ObjectNode event = withDataValue("messageTimestamp", JSON.getNodeFactory().textNode("1700000000"));
+    JsonNode result = runFilter(event);
+    assertEquals(1, result.size());
+    JsonNode output = result.get(0).path("json");
+    assertTrue(output.path("timestamp").isNumber());
+    assertEquals(1700000000L, output.path("timestamp").asLong());
+    assertEquals("2023-11-14T22:13:20.000Z", output.path("dataHora").asText());
+    assertEquals("Olá QA", output.path("mensagem").asText());
+  }
+
+  private static ObjectNode withDataValue(String field, JsonNode value) {
+    ObjectNode event = validEvent();
+    if (field == null) event.set("data", value);
+    else ((ObjectNode) event.path("data")).set(field, value);
+    return event;
+  }
+
+  private static ObjectNode withKeyValue(String field, JsonNode value) {
+    ObjectNode event = validEvent();
+    ((ObjectNode) event.path("data").path("key")).set(field, value);
+    return event;
+  }
+
+  private static ObjectNode withConversation(JsonNode value) {
+    ObjectNode event = validEvent();
+    ((ObjectNode) event.path("data").path("message")).set("conversation", value);
     return event;
   }
 
