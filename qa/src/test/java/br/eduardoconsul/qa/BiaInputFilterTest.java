@@ -160,6 +160,45 @@ class BiaInputFilterTest {
     }
   }
 
+
+  @ParameterizedTest(name="surrogate UTF-16 isolado: {0}")
+  @ValueSource(ints={0xD800,0xDC00})
+  void textoUnicodeIncompletoNaoChegaAPersistenciaSemReparo(int unit) throws Exception {
+    String surrogate=String.valueOf((char)unit);
+    for(String invalid:new String[]{surrogate+"QA","Antes"+surrogate+"Depois","QA"+surrogate}) {
+      for(String field:new String[]{"conversation","extended","image","video","pushName","id","messageType"}) {
+        ObjectNode event=validEvent(),data=(ObjectNode)event.path("data");
+        if(field.equals("id"))((ObjectNode)data.path("key")).put("id",invalid);
+        else if(field.equals("pushName")||field.equals("messageType"))data.put(field,invalid);
+        else setTextChannel(data,field,invalid);
+        JsonNode original=event.deepCopy();
+        assertEquals(0,runFilter(event).size(),field+" não pode produzir texto reparado silenciosamente");
+        assertEquals(0,runFilter(JSON.createObjectNode().set("body",event)).size(),field);
+        assertEquals(original,event,"Não altera identidade/conteúdo da fixture");
+      }
+    }
+  }
+
+  @Test void paresUnicodeCompletosPreservamEmojisELimitesNosQuatroCanais() throws Exception {
+    for(String unicode:new String[]{"😊","𐀀","􏿿","😊😊"}) {
+      String text=unicode+" D'Ávila QA\nLinha\t"+unicode,name=unicode+" Pessoa QA",id="qa-"+unicode,type="tipo-"+unicode;
+      for(String channel:new String[]{"conversation","extended","image","video"}) {
+        ObjectNode event=validEvent(),data=(ObjectNode)event.path("data");
+        setTextChannel(data,channel,"  "+text+"  ");data.put("pushName",name).put("messageType",type);
+        ((ObjectNode)data.path("key")).put("id",id);JsonNode original=event.deepCopy();
+        for(JsonNode input:new JsonNode[]{event,JSON.createObjectNode().set("body",event)}) {
+          JsonNode result=runFilter(input);assertEquals(1,result.size());JsonNode row=result.get(0).path("json");
+          assertEquals(text,row.path("mensagem").asText());assertEquals(name,row.path("nome").asText());
+          assertEquals(name,row.path("pushName").asText());assertEquals(id,row.path("messageId").asText());
+          assertEquals(type,row.path("tipoMensagem").asText());assertEquals("550000000001",row.path("numero").asText());
+          assertEquals("550000000001@s.whatsapp.net",row.path("remoteJid").asText());
+          assertEquals(1700000000L,row.path("timestamp").asLong());assertEquals("2023-11-14T22:13:20.000Z",row.path("dataHora").asText());
+        }
+        assertEquals(original,event);
+      }
+    }
+  }
+
   private static void setTextChannel(ObjectNode data,String channel,String text) {
     ObjectNode message=(ObjectNode)data.path("message");message.removeAll();
     switch(channel) {

@@ -153,3 +153,6 @@ O filtro recusa JIDs cuja parte numérica exceda 20 caracteres, o limite já exi
 
 ### Recibo com NUL no identificador
 Enviar mensagem não confirma recibos cujo key.id contenha NUL, incompatível com o histórico PostgreSQL. Preserva o corpo em erroBody e retorna resultado indeterminado sem alterar o ID ou repetir a tentativa. Como a requisição já ocorreu, isso não significa que nada foi enviado: reconciliar antes de considerar reenvio. IDs sem NUL mantêm o valor literal e as validações anteriores. Regressões isoladas e limites em qa/KNOWN_ISSUES.md (QA-BIA-028); não é execução do runtime n8n ou serviço real.
+
+### Unicode completo na entrada
+O filtro também exige pares UTF-16 válidos nos campos textuais extraídos. Recusa eventos com surrogate isolado sem substituir caracteres ou alterar IDs; emojis válidos permanecem literais. Isso evita carregar escapes incompatíveis com o jsonb usado pela autorização. QA-BIA-029 documenta as regressões isoladas e o teste JDBC/PostgreSQL descartável. Não oferece reparo, quarentena ou reprocessamento automático e não comprova execução do runtime n8n.

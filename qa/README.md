@@ -211,3 +211,6 @@ QA-BIA-027: filtro recusa JID numérico acima dos 20 caracteres suportados pelo 
 
 ## Recibo com identidade textual incompatível
 QA-BIA-028: três casos Java parametrizados verificam NUL no início/meio/fim do ID do recibo, sem confirmar/sanitizar identidade ou repetir HTTP. Um positivo conserva três IDs sem NUL com caracteres literais. Total previsto 303 Java/JUnit (78 remetente, 81 PostgreSQL), mantendo os 299 anteriores. HTTP/autorização são fictícios; Code exportado não executa runtime n8n nem serviço real. Resultado indeterminado exige inspeção/reconciliação, sem retry automático. Critérios/limites em KNOWN_ISSUES.md; logs e resultado integral no Actions/PR #2.
+
+## Unicode completo antes da persistência (QA-BIA-029)
+O filtro recusa surrogates UTF-16 isolados em texto/nome/ID/tipo, sem reparar os valores; emojis e pares válidos permanecem literais. Três casos do filtro e um JDBC acrescentados aos 303 anteriores: 307 casos previstos, 53 filtro e 82 PostgreSQL. O JDBC comprova recusa de escapes malformados em ::jsonb com 22P02 e ausência de linha parcial no schema real. Adaptadores/suporte/dependências e asserções anteriores intactos. 110 vetores isolados e sintaxe aprovados; resultado integral/logs no Actions/PR #2. Não executa runtime n8n ou serviços externos; critérios e limites em KNOWN_ISSUES.md.

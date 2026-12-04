@@ -113,6 +113,32 @@ class BiaDatabaseTest {
       }
     }
   }
+
+  @Test void jsonbRecusaSurrogatesIsoladosEPreservaParesSemLinhaParcial() throws Exception {
+    try(var pg=new PostgreSQLContainer("postgres:16-alpine").withDatabaseName("bia_qa").withUsername("qa").withPassword("qa-local-only")) {
+      pg.start();
+      try(var c=DriverManager.getConnection(pg.getJdbcUrl(),pg.getUsername(),pg.getPassword());var s=c.createStatement()) {
+        s.execute(Files.readString(Path.of("../sql/01-schema.sql")));
+        // Escapes ASCII chegam ao parser jsonb sem substituição de caracteres pelo JDBC.
+        String valid="{\"texto\":\"Olá \\ud83d\\ude0a \\ud800\\udc00 \\udbff\\udfff\"}";
+        try(var insert=c.prepareStatement("INSERT INTO mensagens_whatsapp (telefone,role,mensagem,message_id) SELECT '550000000001','user',?::jsonb->>'texto',?")) {
+          insert.setString(1,valid);insert.setString(2,"qa-valid-unicode");assertEquals(1,insert.executeUpdate());
+          int index=0;
+          for(String escaped:new String[]{"\\ud800","\\udc00","\\udc00\\ud800","\\ud800\\ud800"}) {
+            insert.setString(1,"{\"texto\":\"Antes"+escaped+"Depois\"}");insert.setString(2,"qa-invalid-unicode-"+(++index));
+            SQLException error=assertThrows(SQLException.class,()->insert.executeUpdate());
+            assertEquals("22P02",error.getSQLState(),"Unicode incompleto não é jsonb textual válido");
+          }
+        }
+        try(var rs=s.executeQuery("SELECT mensagem,message_id FROM mensagens_whatsapp ORDER BY id")) {
+          assertTrue(rs.next());assertEquals("Olá 😊 𐀀 􏿿",rs.getString("mensagem"));
+          assertEquals("qa-valid-unicode",rs.getString("message_id"));
+          assertFalse(rs.next(),"Recusa não cria linhas parciais nem modifica texto Unicode válido");
+        }
+      }
+    }
+  }
+
   private static void assertSqlState(Statement statement,String state,String sql) {
     SQLException error=assertThrows(SQLException.class,()->statement.executeUpdate(sql));
     assertEquals(state,error.getSQLState());
