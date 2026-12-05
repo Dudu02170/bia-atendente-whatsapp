@@ -156,3 +156,6 @@ Enviar mensagem não confirma recibos cujo key.id contenha NUL, incompatível co
 
 ### Unicode completo na entrada
 O filtro também exige pares UTF-16 válidos nos campos textuais extraídos. Recusa eventos com surrogate isolado sem substituir caracteres ou alterar IDs; emojis válidos permanecem literais. Isso evita carregar escapes incompatíveis com o jsonb usado pela autorização. QA-BIA-029 documenta as regressões isoladas e o teste JDBC/PostgreSQL descartável. Não oferece reparo, quarentena ou reprocessamento automático e não comprova execução do runtime n8n.
+
+### Unicode completo no identificador do recibo
+Enviar mensagem exige pares UTF-16 completos no ID retornado, além das validações anteriores. ID incompleto fica indeterminado, com recibo original na saída para inspeção e sem resposta confirmada. Não substitui caracteres nem repete a requisição já tentada; não prova ausência de envio. Pares válidos e demais caracteres antes aceitos mantêm sua identidade literal. QA-BIA-030 documenta testes Java do Code exportado com HTTP fictício, sem runtime n8n. Reserva/reconciliação durável continuam pendentes.

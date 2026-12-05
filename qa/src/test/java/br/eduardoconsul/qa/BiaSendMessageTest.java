@@ -244,6 +244,48 @@ class BiaSendMessageTest {
     }
   }
 
+
+  @ParameterizedTest(name="UTF-16 incompleto no ID do recibo: unidade {0}")
+  @ValueSource(ints={0xD800,0xDBFF,0xDC00,0xDFFF})
+  void idDoReciboUnicodeIncompletoNaoConfirmaOuReparaIdentidade(int unit) throws Exception {
+    String surrogate=String.valueOf((char)unit);
+    for(String id:new String[]{surrogate+"qa-receipt","qa"+surrogate+"receipt","qa-receipt"+surrogate}) {
+      var response=Map.of("key",Map.of("id",id,"fromMe",true,"remoteJid","550000000001@s.whatsapp.net"),"status","PENDING");
+      var data=Map.of("numero","550000000001","textoResposta","  Resposta QA  ","mensagem_origem_id",7,"message_id_atual","qa-unicode-receipt");
+      JsonNode original=JSON.valueToTree(response);
+      JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+      assertFalse(out.has("error")); assertRequest(out); assertEquals(1,out.path("result").size());
+      JsonNode row=out.path("result").get(0).path("json");
+      assertTrue(row.path("enviado").isBoolean()); assertFalse(row.path("enviado").asBoolean());
+      assertEquals("indeterminado",row.path("resultadoEnvio").asText());
+      assertEquals("Resposta da Evolution sem confirmação válida de envio",row.path("erroMensagem").asText());
+      assertEquals(original,row.path("erroBody"),"Não repara nem perde o recibo bruto para inspeção");
+      assertEquals(id,row.path("erroBody").path("key").path("id").asText());
+      assertFalse(row.has("response"),"ID incompleto não entra como resposta confirmada");
+      assertEquals("550000000001",row.path("numero").asText()); assertEquals(7,row.path("mensagem_origem_id").asInt());
+      assertEquals("qa-unicode-receipt",row.path("message_id_atual").asText()); assertEquals("Resposta QA",row.path("textoResposta").asText());
+      assertEquals(out.path("calls").get(0).path("body"),row.path("bodyEnviado"));
+    }
+  }
+
+  @Test void idDoReciboComParesUnicodeCompletosPreservaIdentidadeLiteral() throws Exception {
+    for(int point:new int[]{0x10000,0x1F60A,0x10FFFF}) {
+      String unicode=new String(Character.toChars(point));
+      String id=" qa'Á-"+unicode+"-"+unicode+"\n\tfim ";
+      var response=Map.of("key",Map.of("id",id,"fromMe",true,"remoteJid","550000000001@s.whatsapp.net"),"status","PENDING");
+      var data=Map.of("numero","550000000001","textoResposta","Resposta QA","mensagem_origem_id",7,"message_id_atual","qa-valid-unicode");
+      JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+      assertFalse(out.has("error")); assertRequest(out); assertEquals(1,out.path("result").size());
+      JsonNode row=out.path("result").get(0).path("json");
+      assertTrue(row.path("enviado").isBoolean()); assertTrue(row.path("enviado").asBoolean());
+      assertEquals(JSON.valueToTree(response),row.path("response")); assertEquals(id,row.path("response").path("key").path("id").asText());
+      assertFalse(row.has("erroBody")); assertEquals(7,row.path("mensagem_origem_id").asInt());
+      assertEquals("qa-valid-unicode",row.path("message_id_atual").asText());
+      assertEquals("550000000001",row.path("numero").asText()); assertEquals("Resposta QA",row.path("textoResposta").asText());
+      assertEquals(out.path("calls").get(0).path("body"),row.path("bodyEnviado"));
+    }
+  }
+
   private static void assertRequest(JsonNode out) {
     assertEquals(1, out.path("calls").size(), "Uma tentativa; o stub não faz rede");
     JsonNode call = out.path("calls").get(0);

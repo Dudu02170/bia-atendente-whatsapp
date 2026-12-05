@@ -214,3 +214,6 @@ QA-BIA-028: três casos Java parametrizados verificam NUL no início/meio/fim do
 
 ## Unicode completo antes da persistência (QA-BIA-029)
 O filtro recusa surrogates UTF-16 isolados em texto/nome/ID/tipo, sem reparar os valores; emojis e pares válidos permanecem literais. Três casos do filtro e um JDBC acrescentados aos 303 anteriores: 307 casos previstos, 53 filtro e 82 PostgreSQL. O JDBC comprova recusa de escapes malformados em ::jsonb com 22P02 e ausência de linha parcial no schema real. Adaptadores/suporte/dependências e asserções anteriores intactos. 110 vetores isolados e sintaxe aprovados; resultado integral/logs no Actions/PR #2. Não executa runtime n8n ou serviços externos; critérios e limites em KNOWN_ISSUES.md.
+
+## Unicode completo no ID do recibo (QA-BIA-030)
+Quatro casos parametrizados de surrogate alto/baixo nos limites e um positivo de pares válidos acrescentados aos 307 anteriores: 312 previstos, com 83 remetente e 82 PostgreSQL. Verificam resultado indeterminado, recibo bruto/identidade/corpo preservados e uma única chamada HTTP fictícia, sem reparar IDs; positivos mantêm Unicode literal. Adaptadores, grafo, demais nós, SQL, dependências e asserções anteriores intactos. 21 vetores isolados/sintaxe aprovados; resultado integral/logs no Actions/PR #2. Não executa runtime n8n ou serviços externos; critérios/limites em KNOWN_ISSUES.md.
