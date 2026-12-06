@@ -159,3 +159,6 @@ O filtro também exige pares UTF-16 válidos nos campos textuais extraídos. Rec
 
 ### Unicode completo no identificador do recibo
 Enviar mensagem exige pares UTF-16 completos no ID retornado, além das validações anteriores. ID incompleto fica indeterminado, com recibo original na saída para inspeção e sem resposta confirmada. Não substitui caracteres nem repete a requisição já tentada; não prova ausência de envio. Pares válidos e demais caracteres antes aceitos mantêm sua identidade literal. QA-BIA-030 documenta testes Java do Code exportado com HTTP fictício, sem runtime n8n. Reserva/reconciliação durável continuam pendentes.
+
+## Unicode completo no texto retornado pela IA
+Chamar IA recusa pares UTF-16 incompletos em content[0].text antes da limpeza/corte, com erro explícito e sem item de resposta. Não substitui caracteres nem repete HTTP. Emojis e demais pares válidos mantêm o comportamento anterior. Isso antecipa um erro de representação textual; não se afirma que a consulta jsonb de autorização anterior ao remetente aceitava texto inválido. A regra cobre o texto da IA, sem alterar respostas prontas ou metadados. Regressões em Java executam os Code com IA/HTTP/autorização fictícios, sem runtime n8n ou integração real. Critérios e pendências em ../qa/KNOWN_ISSUES.md.
