@@ -220,3 +220,6 @@ Quatro casos parametrizados de surrogate alto/baixo nos limites e um positivo de
 
 ## Unicode completo no texto da IA (QA-BIA-031)
 Quatro casos parametrizados recusam unidades UTF-16 isoladas no início/meio/fim e após o corte, com e sem histórico; um caso positivo preserva pares válidos em seis sequências até o remetente simulado. Cinco casos novos, total previsto 317; os 312 anteriores e suas asserções permanecem. O erro é explícito antes da limpeza/corte e não produz item de resposta ou retry. 32 vetores negativos e seis sequências positivas isoladas aprovados; conferir Java/PostgreSQL integrais e logs no Actions/PR #2. IA/HTTP/autorização são fixtures, sem runtime n8n ou serviços reais. Critérios/limites em KNOWN_ISSUES.md.
+
+## Respostas da IA com múltiplos blocos (QA-BIA-032)
+Dez casos Java novos, 327 previstos (35 tipos e 82 PostgreSQL), preservando os 317 anteriores. Reúnem dois/três blocos textuais em ordem antes das regras/limite e verificam metadados até o remetente fictício. Recusam bloco incompatível em qualquer posição, content inválido/vazio e Unicode incompleto posterior; mantêm erro para texto vazio e limite global de 650. 27 vetores isolados/sintaxe aprovados; conferir execução integral/logs no Actions/PR #2. Adaptadores e dependências intactos. Não executa runtime n8n ou serviços externos; critérios/limites em KNOWN_ISSUES.md.

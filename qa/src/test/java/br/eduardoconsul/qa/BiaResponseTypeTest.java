@@ -126,6 +126,84 @@ class BiaResponseTypeTest {
     }
   }
 
+
+  @ParameterizedTest(name="IA preserva {0} blocos textuais em ordem")
+  @ValueSource(ints={2,3})
+  void blocosTextuaisPercorremSaidaCompletaSemPerderMetadados(int count) throws Exception {
+    List<Map<String,String>> blocks=new ArrayList<>();
+    for(int i=1;i<=count;i++) blocks.add(Map.of("type","text","text","Trecho "+i+" QA Á 😊."));
+    String expected=String.join("\n\n",blocks.stream().map(b->b.get("text")).toList());
+    for(boolean ongoing:List.of(false,true)) {
+      Map<String,Object> input=base();input.put("conversaEmAndamento",ongoing);
+      input.put("historico_recente",ongoing?List.of(Map.of("role","user","content","Histórico QA")):List.of());
+      JsonNode ai=run("Chamar IA",input,Map.of("content",blocks));
+      assertFalse(ai.has("error"));assertEquals(1,ai.path("result").size());assertIaRequest(ai);
+      JsonNode row=ai.path("result").get(0).path("json");assertEquals(expected,row.path("textoResposta").asText());
+      for(String name:List.of("Limpar resposta final","Validador final")) {
+        JsonNode out=run(name,JSON.convertValue(row,new TypeReference<Map<String,Object>>() {}),sendResponse());
+        assertFalse(out.has("error"));assertEquals(0,out.path("calls").size());assertEquals(1,out.path("result").size());
+        row=out.path("result").get(0).path("json");assertEquals(expected,row.path("textoResposta").asText());
+      }
+      assertEquals(7,row.path("mensagem_origem_id").asInt());assertEquals("qa-types",row.path("message_id_atual").asText());
+      assertEquals(JSON.valueToTree(input.get("extraQA")),row.path("extraQA"));
+      assertEquals(JSON.valueToTree(input.get("historico_recente")),row.path("historico_recente"));
+      JsonNode sent=run("Enviar mensagem",Map.of("autorizado",true,"dados_envio",JSON.convertValue(row,new TypeReference<Map<String,Object>>() {})),sendResponse());
+      assertFalse(sent.has("error"));assertEquals(1,sent.path("calls").size());assertEquals(1,sent.path("result").size());
+      assertEquals(expected,sent.path("calls").get(0).path("body").path("text").asText());
+      assertEquals("550000000001",sent.path("calls").get(0).path("body").path("number").asText());
+      JsonNode delivered=sent.path("result").get(0).path("json");assertTrue(delivered.path("enviado").asBoolean());
+      assertEquals(expected,delivered.path("textoResposta").asText());assertEquals(7,delivered.path("mensagem_origem_id").asInt());
+      assertEquals("qa-types",delivered.path("message_id_atual").asText());assertEquals(JSON.valueToTree(input.get("extraQA")),delivered.path("extraQA"));
+    }
+  }
+
+  @ParameterizedTest(name="bloco incompatível não permite resposta parcial: {0}")
+  @ValueSource(strings={"null","{\"text\":42}","{\"type\":\"tool_use\",\"text\":\"Texto QA\"}","{\"type\":\"thinking\",\"text\":\"Texto QA\"}"})
+  void blocoIncompativelEmQualquerPosicaoRecusaRespostaInteira(String invalid) throws Exception {
+    for(int position=0;position<3;position++) {
+      var blocks=JSON.createArrayNode();
+      for(int i=0;i<3;i++)blocks.add(i==position?JSON.readTree(invalid):JSON.valueToTree(Map.of("type","text","text","Trecho válido QA")));
+      JsonNode out=run("Chamar IA",base(),Map.of("content",blocks));
+      assertEquals("Resposta da IA sem texto válido",out.path("error").path("message").asText());
+      assertFalse(out.has("result"));assertIaRequest(out);assertEquals(1,out.path("calls").size(),"Sem retry ou chamada Evolution");
+    }
+  }
+
+  @Test void contentPrecisaSerArrayNaoVazioSemAceitarObjetoIndexado() throws Exception {
+    for(String content:List.of("null","[]","{}","\"Texto QA\"","{\"0\":{\"text\":\"Texto QA\"}}")) {
+      JsonNode out=run("Chamar IA",base(),Map.of("content",JSON.readTree(content)));
+      assertEquals("Resposta da IA sem texto válido",out.path("error").path("message").asText());
+      assertFalse(out.has("result"));assertIaRequest(out);
+    }
+  }
+
+  @Test void blocosVaziosNaoFabricamRespostaOuFallback() throws Exception {
+    JsonNode out=run("Chamar IA",base(),Map.of("content",List.of(Map.of("type","text","text"," \t"),Map.of("text","\n"))));
+    assertTrue(out.path("error").path("message").asText().startsWith("Resposta vazia da IA:"));
+    assertFalse(out.has("result"));assertIaRequest(out);
+  }
+
+  @Test void unicodeIncompletoEmBlocoPosteriorERecusadoAntesDoCorte() throws Exception {
+    for(int unit:new int[]{0xD800,0xDBFF,0xDC00,0xDFFF}) {
+      JsonNode out=run("Chamar IA",base(),Map.of("content",List.of(
+        Map.of("type","text","text","Texto QA ".repeat(100)),
+        Map.of("type","text","text","Depois"+String.valueOf((char)unit)))));
+      assertEquals("Resposta da IA com Unicode incompleto",out.path("error").path("message").asText());
+      assertFalse(out.has("result"));assertIaRequest(out);
+    }
+  }
+
+  @Test void limiteExistenteValeParaTextoCombinadoNaoParaCadaBloco() throws Exception {
+    String first="A".repeat(400),second="B".repeat(400);
+    JsonNode out=run("Chamar IA",base(),Map.of("content",List.of(Map.of("text",first),Map.of("text",second))));
+    assertFalse(out.has("error"));assertIaRequest(out);assertEquals(1,out.path("result").size());
+    JsonNode row=out.path("result").get(0).path("json");
+    assertEquals(first+"\n\n"+"B".repeat(248),row.path("textoResposta").asText());
+    assertEquals(650,row.path("textoResposta").asText().length());
+    assertEquals(7,row.path("mensagem_origem_id").asInt());assertEquals("qa-types",row.path("message_id_atual").asText());
+    assertEquals(JSON.valueToTree(base().get("extraQA")),row.path("extraQA"));
+  }
+
   private static Map<String,Object> base() {
     return new HashMap<>(Map.of("numero","550000000001","intencao","duvida","mensagem","Entrada QA","pushName","Cliente QA",
       "message_id_atual","qa-types","mensagem_origem_id",7,"extraQA",List.of("metadado",2)));
