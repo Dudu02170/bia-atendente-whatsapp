@@ -223,3 +223,6 @@ Quatro casos parametrizados recusam unidades UTF-16 isoladas no início/meio/fim
 
 ## Respostas da IA com múltiplos blocos (QA-BIA-032)
 Dez casos Java novos, 327 previstos (35 tipos e 82 PostgreSQL), preservando os 317 anteriores. Reúnem dois/três blocos textuais em ordem antes das regras/limite e verificam metadados até o remetente fictício. Recusam bloco incompatível em qualquer posição, content inválido/vazio e Unicode incompleto posterior; mantêm erro para texto vazio e limite global de 650. 27 vetores isolados/sintaxe aprovados; conferir execução integral/logs no Actions/PR #2. Adaptadores e dependências intactos. Não executa runtime n8n ou serviços externos; critérios/limites em KNOWN_ISSUES.md.
+
+## Recusa de resposta interrompida pelo orçamento (QA-BIA-033)
+Quatro casos Java novos, 331 previstos (39 tipos e 82 PostgreSQL), preservando os 327 anteriores. Verificam max_tokens/model_context_window_exceeded em um/dois blocos e texto longo com/sem histórico: erro explícito, nenhum item/retry, orçamento e entrada intactos. Positivos mantêm end_turn/formato sem o campo até remetente fictício e saudações sem HTTP. Adaptadores/dependências intactos. Conferir execução integral e logs no Actions/PR #2; Code isolado não executa runtime n8n ou serviços externos. Critérios/limites em KNOWN_ISSUES.md.

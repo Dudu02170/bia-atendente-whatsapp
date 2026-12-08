@@ -204,6 +204,64 @@ class BiaResponseTypeTest {
     assertEquals(JSON.valueToTree(base().get("extraQA")),row.path("extraQA"));
   }
 
+
+  @ParameterizedTest(name="IA interrompida por limite: {0}")
+  @ValueSource(strings={"max_tokens","model_context_window_exceeded"})
+  void limiteDeGeracaoRecusaTextoParcialSemFallbackOuRetry(String reason) throws Exception {
+    for(boolean ongoing:List.of(false,true)) {
+      for(List<Map<String,String>> blocks:List.of(
+          List.of(Map.of("type","text","text","Para aplicar corretamente você deve")),
+          List.of(Map.of("type","text","text","Primeira parte QA."),Map.of("type","text","text","A proporção indicada é")),
+          List.of(Map.of("type","text","text","Texto QA ".repeat(100))))) {
+        Map<String,Object> input=base();input.put("conversaEmAndamento",ongoing);
+        input.put("historico_recente",ongoing?List.of(Map.of("role","user","content","Histórico QA")):List.of());
+        JsonNode original=JSON.valueToTree(input);
+        JsonNode out=run("Chamar IA",input,Map.of("stop_reason",reason,"content",blocks));
+        assertEquals("Resposta da IA interrompida pelo limite de geração",out.path("error").path("message").asText());
+        assertFalse(out.has("result"),"Nenhuma resposta parcial ou fallback segue aos próximos nós");
+        assertIaRequest(out);assertEquals(1,out.path("calls").size(),"Uma chamada IA fictícia, sem retry ou WhatsApp");
+        assertEquals(350,out.path("calls").get(0).path("body").path("max_tokens").asInt());
+        assertEquals(0.25,out.path("calls").get(0).path("body").path("temperature").asDouble());
+        assertEquals(original,JSON.valueToTree(input));
+      }
+    }
+  }
+
+  @Test void fimNaturalEFormatoAnteriorMantemBlocosEMetadadosAteRemetenteFicticio() throws Exception {
+    for(boolean withReason:List.of(false,true)) {
+      Map<String,Object> response=new HashMap<>();
+      response.put("content",List.of(Map.of("type","text","text","Resposta completa QA."),Map.of("text","Complemento QA Á 😊.")));
+      if(withReason)response.put("stop_reason","end_turn");
+      String expected="Resposta completa QA.\n\nComplemento QA Á 😊.";
+      JsonNode ai=run("Chamar IA",base(),response);
+      assertFalse(ai.has("error"));assertEquals(1,ai.path("result").size());assertIaRequest(ai);
+      JsonNode row=ai.path("result").get(0).path("json");assertEquals(expected,row.path("textoResposta").asText());
+      for(String name:List.of("Limpar resposta final","Validador final")) {
+        JsonNode out=run(name,JSON.convertValue(row,new TypeReference<Map<String,Object>>() {}),sendResponse());
+        assertFalse(out.has("error"));assertEquals(1,out.path("result").size());assertEquals(0,out.path("calls").size());
+        row=out.path("result").get(0).path("json");assertEquals(expected,row.path("textoResposta").asText());
+      }
+      assertEquals(7,row.path("mensagem_origem_id").asInt());assertEquals("qa-types",row.path("message_id_atual").asText());
+      assertEquals(JSON.valueToTree(base().get("extraQA")),row.path("extraQA"));
+      JsonNode sent=run("Enviar mensagem",Map.of("autorizado",true,"dados_envio",JSON.convertValue(row,new TypeReference<Map<String,Object>>() {})),sendResponse());
+      assertFalse(sent.has("error"));assertEquals(1,sent.path("calls").size());assertEquals(1,sent.path("result").size());
+      assertEquals(expected,sent.path("calls").get(0).path("body").path("text").asText());
+      assertTrue(sent.path("result").get(0).path("json").path("enviado").asBoolean());
+      assertEquals("qa-types",sent.path("result").get(0).path("json").path("message_id_atual").asText());
+    }
+  }
+
+  @Test void saudacoesProntasContinuamSemRequisicaoIa() throws Exception {
+    for(boolean ongoing:List.of(false,true)) {
+      Map<String,Object> input=base();input.put("intencao","saudacao");input.put("conversaEmAndamento",ongoing);
+      input.put("historico_recente",ongoing?List.of(Map.of("role","user","content","Histórico QA")):List.of());
+      JsonNode out=run("Chamar IA",input,Map.of("stop_reason","max_tokens","content",List.of(Map.of("text","Texto parcial QA"))));
+      assertFalse(out.has("error"));assertEquals(0,out.path("calls").size());assertEquals(1,out.path("result").size());
+      assertEquals(ongoing?"saudacao_curta_com_contexto":"saudacao_inicial_completa",out.path("result").get(0).path("json").path("origemResposta").asText());
+      assertEquals("qa-types",out.path("result").get(0).path("json").path("message_id_atual").asText());
+    }
+  }
+
   private static Map<String,Object> base() {
     return new HashMap<>(Map.of("numero","550000000001","intencao","duvida","mensagem","Entrada QA","pushName","Cliente QA",
       "message_id_atual","qa-types","mensagem_origem_id",7,"extraQA",List.of("metadado",2)));

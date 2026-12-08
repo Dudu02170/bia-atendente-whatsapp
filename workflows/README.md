@@ -165,3 +165,6 @@ Chamar IA recusa pares UTF-16 incompletos em content[0].text antes da limpeza/co
 
 ## Resposta consultiva com múltiplos blocos de texto
 Chamar IA reúne todos os blocos textuais retornados, em ordem e separados por uma linha vazia, antes da limpeza e do limite existente de 650 caracteres. Exige array não vazio e text string em cada bloco; type explícito precisa ser text (ausência mantém compatibilidade anterior). Bloco incompatível recusa a resposta inteira, sem enviar apenas uma parte ou repetir HTTP. Não oferece suporte a thinking/tools. QA-BIA-032 cobre o Code exportado com IA/HTTP fictícios e metadados preservados; isso não é integração real nem execução n8n. Reserva/reconciliação durável e validação n8n isolada continuam pendentes.
+
+## Resposta interrompida por limite de geração
+Chamar IA recusa stop_reason explícito max_tokens ou model_context_window_exceeded antes da limpeza e do corte. Gera erro sem resposta parcial, fallback, retry ou aumento de tokens. end_turn e formato legado sem o campo preservam o comportamento anterior; não há validação completa de todos os motivos nesta etapa. Saudações prontas continuam sem requisição IA. QA-BIA-033 cobre o Code exportado com HTTP fictício, sem runtime n8n ou serviços reais. Recuperação operacional, reserva/reconciliação durável e validação n8n isolada continuam pendentes.
