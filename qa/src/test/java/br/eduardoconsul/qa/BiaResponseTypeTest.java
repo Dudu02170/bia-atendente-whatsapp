@@ -262,6 +262,31 @@ class BiaResponseTypeTest {
     }
   }
 
+
+  @ParameterizedTest(name="motivo explícito sem conclusão natural: {0}")
+  @ValueSource(strings={"\"tool_use\"","\"pause_turn\"","\"refusal\"","\"stop_sequence\"","\"outro_qa\"","\"\"","\"END_TURN\"","null","false","42","{}","[]"})
+  void motivoExplicitoNaoFinalNaoProduzRespostaConsultiva(String reasonJson) throws Exception {
+    for(boolean ongoing:List.of(false,true)) {
+      for(List<Map<String,String>> blocks:List.of(
+          List.of(Map.of("type","text","text","Primeira parte QA.")),
+          List.of(Map.of("type","text","text","Trecho válido QA."),Map.of("text","A proporção indicada é")),
+          List.of(Map.of("type","text","text","Texto QA ".repeat(100))))) {
+        Map<String,Object> input=base();input.put("conversaEmAndamento",ongoing);
+        input.put("historico_recente",ongoing?List.of(Map.of("role","user","content","Histórico QA")):List.of());
+        JsonNode original=JSON.valueToTree(input);
+        JsonNode out=run("Chamar IA",input,Map.of("stop_reason",JSON.readTree(reasonJson),"content",blocks));
+        assertEquals("Resposta da IA sem conclusão natural",out.path("error").path("message").asText());
+        assertFalse(out.has("result"),"Nenhum texto parcial, fallback ou autorização fabricada");
+        assertIaRequest(out);assertEquals(1,out.path("calls").size(),"Uma chamada IA fictícia; sem ferramentas, retry ou envio");
+        JsonNode request=out.path("calls").get(0).path("body");
+        assertEquals(350,request.path("max_tokens").asInt());assertEquals(0.25,request.path("temperature").asDouble());
+        assertEquals("claude-sonnet-4-5-20250929",request.path("model").asText());
+        assertFalse(request.has("tools"));assertFalse(request.has("stop_sequences"));
+        assertEquals(original,JSON.valueToTree(input));
+      }
+    }
+  }
+
   private static Map<String,Object> base() {
     return new HashMap<>(Map.of("numero","550000000001","intencao","duvida","mensagem","Entrada QA","pushName","Cliente QA",
       "message_id_atual","qa-types","mensagem_origem_id",7,"extraQA",List.of("metadado",2)));
