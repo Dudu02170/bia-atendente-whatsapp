@@ -287,6 +287,63 @@ class BiaResponseTypeTest {
     }
   }
 
+
+  @ParameterizedTest(name="IA sem conteúdo visível: U+{0}")
+  @ValueSource(ints={0x200B,0x200C,0x200D,0x200E,0x200F,0x202E,0x2060,0x2066,0x00AD})
+  void formatacaoSemTextoNaoProduzMensagemVazia(int point) throws Exception {
+    String format=String.valueOf((char)point);
+    for(boolean ongoing:List.of(false,true)) {
+      for(List<Map<String,String>> blocks:List.of(
+          List.of(Map.of("type","text","text",format)),
+          List.of(Map.of("type","text","text"," \t"+format),Map.of("text",format+"\n"+String.valueOf((char)0))),
+          List.of(Map.of("text",format.repeat(800))))) {
+        Map<String,Object> input=base();input.put("conversaEmAndamento",ongoing);
+        input.put("historico_recente",ongoing?List.of(Map.of("role","user","content","Histórico QA")):List.of());
+        JsonNode original=JSON.valueToTree(input);
+        JsonNode out=run("Chamar IA",input,Map.of("stop_reason","end_turn","content",blocks));
+        assertEquals("Resposta da IA sem conteúdo visível",out.path("error").path("message").asText());
+        assertFalse(out.has("result"),"Sem item ou fallback para seguir ao envio");
+        assertIaRequest(out);assertEquals(1,out.path("calls").size(),"Sem retry ou envio Evolution");
+        assertEquals(350,out.path("calls").get(0).path("body").path("max_tokens").asInt());
+        assertEquals(original,JSON.valueToTree(input));
+      }
+    }
+  }
+
+  @Test void textoVisivelDepoisDoCorteNaoLegitimaPrefixoApenasDeFormatacao() throws Exception {
+    for(boolean ongoing:List.of(false,true)) {
+      Map<String,Object> input=base();input.put("conversaEmAndamento",ongoing);
+      input.put("historico_recente",ongoing?List.of(Map.of("role","user","content","Histórico QA")):List.of());
+      JsonNode out=run("Chamar IA",input,Map.of("stop_reason","end_turn","content",List.of(
+        Map.of("text","\u200B".repeat(700)),Map.of("text","Texto visível QA depois do limite."))));
+      assertEquals("Resposta da IA sem conteúdo visível",out.path("error").path("message").asText());
+      assertFalse(out.has("result"));assertIaRequest(out);assertEquals(1,out.path("calls").size());
+    }
+  }
+
+  @Test void formatacaoEmTextoComConteudoEEmojiComJoinerPermaneceLiteralAteRemetenteFicticio() throws Exception {
+    String expected="Trecho QA 👩‍💻 A\u200CB A\u2060B \u2066texto\u2069.";
+    for(boolean ongoing:List.of(false,true)) {
+      Map<String,Object> input=base();input.put("conversaEmAndamento",ongoing);
+      input.put("historico_recente",ongoing?List.of(Map.of("role","user","content","Histórico QA")):List.of());
+      JsonNode ai=run("Chamar IA",input,Map.of("stop_reason","end_turn","content",List.of(Map.of("type","text","text",expected))));
+      assertFalse(ai.has("error"));assertIaRequest(ai);
+      JsonNode row=ai.path("result").get(0).path("json");assertEquals(expected,row.path("textoResposta").asText());
+      for(String name:List.of("Limpar resposta final","Validador final")) {
+        JsonNode out=run(name,JSON.convertValue(row,new TypeReference<Map<String,Object>>() {}),sendResponse());
+        assertFalse(out.has("error"));assertEquals(0,out.path("calls").size());assertEquals(1,out.path("result").size());
+        row=out.path("result").get(0).path("json");assertEquals(expected,row.path("textoResposta").asText());
+      }
+      assertEquals(7,row.path("mensagem_origem_id").asInt());assertEquals("qa-types",row.path("message_id_atual").asText());
+      assertEquals(JSON.valueToTree(input.get("extraQA")),row.path("extraQA"));
+      JsonNode sent=run("Enviar mensagem",Map.of("autorizado",true,"dados_envio",JSON.convertValue(row,new TypeReference<Map<String,Object>>() {})),sendResponse());
+      assertFalse(sent.has("error"));assertEquals(1,sent.path("calls").size());assertEquals(1,sent.path("result").size());
+      assertEquals(expected,sent.path("calls").get(0).path("body").path("text").asText());
+      assertTrue(sent.path("result").get(0).path("json").path("enviado").asBoolean());
+      assertEquals("qa-types",sent.path("result").get(0).path("json").path("message_id_atual").asText());
+    }
+  }
+
   private static Map<String,Object> base() {
     return new HashMap<>(Map.of("numero","550000000001","intencao","duvida","mensagem","Entrada QA","pushName","Cliente QA",
       "message_id_atual","qa-types","mensagem_origem_id",7,"extraQA",List.of("metadado",2)));
