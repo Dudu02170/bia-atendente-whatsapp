@@ -307,4 +307,42 @@ class BiaInputFilterTest {
       if (process.isAlive()) process.destroyForcibly();
     }
   }
+
+  @ParameterizedTest(name="entrada sem conteúdo visível em {0}")
+  @ValueSource(strings={"conversation","extended","image","video"})
+  void formatacaoOuControlesSozinhosNaoGeramItemDeAtendimento(String channel) throws Exception {
+    for(String text:new String[]{
+      "\u200B","\u200C","\u200D","\u200E\u200F","\u202E","\u2066\u2069","\u00AD",
+      String.valueOf((char)1)+(char)7,
+      (" \t\n\u200B\u2060"+(char)1+" ").repeat(100)}) {
+      ObjectNode event=validEvent(),data=(ObjectNode)event.path("data");
+      setTextChannel(data,channel,text);
+      JsonNode original=event.deepCopy();
+      for(JsonNode input:new JsonNode[]{event,JSON.createObjectNode().set("body",event)}) {
+        assertEquals(0,runFilter(input).size(),"Sem item para SQL/contexto/IA; canal="+channel);
+      }
+      assertEquals(original,event,"Não sanitiza texto nem altera identidade/metadados");
+    }
+  }
+
+  @Test void formatacaoComTextoOuEmojiPreservaConteudoEMetadadosNosQuatroCanais() throws Exception {
+    String name="Pessoa\u200B QA",id="qa-id\u200B",type="tipo\u200BQA";
+    for(String text:new String[]{"👩‍💻","A\u200CB","\u2066Texto QA\u2069","Olá D'Ávila QA\nLinha\t😊"}) {
+      for(String channel:new String[]{"conversation","extended","image","video"}) {
+        ObjectNode event=validEvent(),data=(ObjectNode)event.path("data");
+        setTextChannel(data,channel,"  "+text+"  ");
+        data.put("pushName",name).put("messageType",type);((ObjectNode)data.path("key")).put("id",id);
+        JsonNode original=event.deepCopy();
+        ObjectNode expected=JSON.createObjectNode().put("numero","550000000001").put("nome",name)
+          .put("pushName",name).put("mensagem",text).put("remoteJid","550000000001@s.whatsapp.net")
+          .put("messageId",id).put("tipoMensagem",type).put("timestamp",1700000000)
+          .put("dataHora","2023-11-14T22:13:20.000Z");
+        for(JsonNode input:new JsonNode[]{event,JSON.createObjectNode().set("body",event)}) {
+          JsonNode result=runFilter(input);assertEquals(1,result.size());
+          assertEquals(expected,result.get(0).path("json"),"Somente trim externo; conteúdo/metadados literais");
+        }
+        assertEquals(original,event);
+      }
+    }
+  }
 }

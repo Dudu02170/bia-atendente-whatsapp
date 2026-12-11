@@ -174,3 +174,6 @@ Chamar IA mantém os erros específicos para os dois limites de geração e recu
 
 ## Recusar saída apenas de formatação
 Chamar IA confere o texto depois da limpeza e do corte. Se contém categoria Unicode Cf e sobra apenas espaço/formatação/controle (Cf/Cc), gera erro sem item consultivo, fallback ou retry. Não apaga formatação de respostas com conteúdo: emojis com ZWJ, ZWNJ e direção de texto continuam preservados. A regra não avalia toda combinação visual possível nem a qualidade da orientação. QA-BIA-035 cobre o Code exportado com IA/HTTP fictícios, sem execução n8n ou integração real. Reserva/reconciliação durável e validação n8n isolada continuam pendentes.
+
+## Entrada sem conteúdo de atendimento (QA-BIA-036)
+Filtrar e Extrair Dados não produz item quando o texto recebido contém apenas espaços, controles (Cc) e formatação Unicode (Cf). A decisão acontece antes de gravar lead/mensagem ou montar contexto. Não remove esses caracteres de texto aceito: emoji com joiner, letras com ZWNJ e texto com marcas direcionais permanecem literais, assim como nome/ID/tipo. Vale para conversation, texto estendido e legendas de imagem/vídeo, sem apagar histórico existente. Não é avaliação visual universal ou proteção concorrente; regressões/limites em ../qa/KNOWN_ISSUES.md. A suíte executa o Code isolado, sem runtime n8n ou webhook/serviços reais.
