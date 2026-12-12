@@ -325,4 +325,53 @@ class BiaSendMessageTest {
       return JSON.readTree(output);
     } finally { if (process.isAlive()) process.destroyForcibly(); }
   }
+  @ParameterizedTest(name="resposta final sem conteúdo após limpeza: {0}")
+  @ValueSource(strings={"literal","asteriscos","italicoLinhaUnica","controles"})
+  void respostaFinalSoDeFormatacaoNaoTentaHttpNemProduzRecibo(String style) throws Exception {
+    for(String raw:new String[]{"\u200B","\u200C","\u200D","\u200E\u200F","\u202E","\u2066\u2069","\u00AD","\u2060",
+      (" \t\n\u200B"+(char)1+" ").repeat(100)}) {
+      String text=switch(style) {
+        case "asteriscos" -> "**"+raw+"**";
+        case "italicoLinhaUnica" -> "_"+raw.replace("\n"," ").replace("\r"," ")+"_";
+        case "controles" -> (char)1+" \n"+raw+" "+(char)7;
+        default -> raw;
+      };
+      var data=Map.of("numero","550000000001","textoResposta",text,"mensagem_origem_id",7,"message_id_atual","qa-empty-final");
+      JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",Map.of("key",Map.of("id","qa-unused"))));
+      assertEquals("Texto da resposta vazio",out.path("error").path("message").asText());
+      assertEquals(0,out.path("calls").size(),"Recusa antes de chamar o HTTP fictício; sem retry");
+      assertFalse(out.has("result"),"Sem item confirmado ou indeterminado quando nenhuma chamada foi tentada");
+    }
+  }
+
+  @Test void respostaFinalComTextoEmojiELinkMantemFormatacaoMetadadosEReciboCompleto() throws Exception {
+    for(String text:new String[]{"👩‍💻","A\u200CB","\u2066Texto QA\u2069","Olá D'Ávila QA\nLinha\t😊",
+      "https://www.suaempresa.com.br/qa_a_b?x=1&y=2"}) {
+      for(String incoming:new String[]{text,"**"+text+"**"}) {
+        var data=Map.of("numero","550000000001","textoResposta",incoming,"mensagem_atual","Entrada QA",
+          "remote_jid_atual","550000000001@s.whatsapp.net","cliente",Map.of("nome","Pessoa\u200B QA"),
+          "message_id_atual","qa-visible-final","mensagem_origem_id",7,"metadataQA",Map.of("origem","fixture isolada"));
+        var response=Map.of("key",Map.of("id","qa-sent","fromMe",true,"remoteJid","550000000001@s.whatsapp.net"),"status","PENDING");
+        JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+        assertFalse(out.has("error"));assertRequest(out);assertEquals(1,out.path("result").size());
+        com.fasterxml.jackson.databind.node.ObjectNode expected=JSON.valueToTree(data);
+        expected.put("numero","550000000001").put("remoteJid","550000000001@s.whatsapp.net").put("mensagem","Entrada QA")
+          .put("pushName","Pessoa\u200B QA").put("textoResposta",text).put("enviado",true);
+        expected.set("bodyEnviado",JSON.valueToTree(Map.of("number","550000000001","text",text)));
+        expected.set("response",JSON.valueToTree(response));
+        assertEquals(expected,out.path("result").get(0).path("json"),"Formatação com conteúdo não é removida pela guarda");
+        assertEquals(text,out.path("calls").get(0).path("body").path("text").asText());
+      }
+    }
+  }
+
+  @Test void guardaFinalNaoTrataPontuacaoLiteralComoMensagemVazia() throws Exception {
+    // A limpeza existente não elimina itálico atravessando linhas. Os underscores continuam conteúdo literal.
+    String text="_\n\u200B\n_";
+    JsonNode out=run(Map.of("numero","550000000001","textoResposta",text),Map.of("response",Map.of("key",Map.of("id","qa-punctuation"))));
+    assertFalse(out.has("error"));assertRequest(out);assertEquals(1,out.path("result").size());
+    assertTrue(out.path("result").get(0).path("json").path("enviado").asBoolean());
+    assertEquals(text,out.path("calls").get(0).path("body").path("text").asText());
+  }
+
 }

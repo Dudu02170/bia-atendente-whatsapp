@@ -177,3 +177,7 @@ Chamar IA confere o texto depois da limpeza e do corte. Se contém categoria Uni
 
 ## Entrada sem conteúdo de atendimento (QA-BIA-036)
 Filtrar e Extrair Dados não produz item quando o texto recebido contém apenas espaços, controles (Cc) e formatação Unicode (Cf). A decisão acontece antes de gravar lead/mensagem ou montar contexto. Não remove esses caracteres de texto aceito: emoji com joiner, letras com ZWNJ e texto com marcas direcionais permanecem literais, assim como nome/ID/tipo. Vale para conversation, texto estendido e legendas de imagem/vídeo, sem apagar histórico existente. Não é avaliação visual universal ou proteção concorrente; regressões/limites em ../qa/KNOWN_ISSUES.md. A suíte executa o Code isolado, sem runtime n8n ou webhook/serviços reais.
+
+
+## Texto final vazio após limpeza (QA-BIA-037)
+Enviar mensagem recusa o texto final composto apenas por espaços, formatação Unicode (Cf) e controles (Cc), depois da limpeza/restauração de links e antes de chamar HTTP. Usa o erro existente Texto da resposta vazio, sem item de envio/recibo/fallback/retry. Texto ou emoji com formatação permanece literal; pontuação também conta como conteúdo. Essa guarda final complementa as recusas da entrada e da IA e não presume que todas as rotas já foram validadas no runtime. Regressões Java executam o Code com HTTP/autorização fictícios, sem n8n/Evolution/WhatsApp reais. Sem remoção de histórico, alteração do grafo ou garantia exatamente uma vez; reserva durável/reconciliação e n8n isolado permanecem pendentes. Critérios em ../qa/KNOWN_ISSUES.md.
