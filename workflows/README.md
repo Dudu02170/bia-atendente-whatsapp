@@ -181,3 +181,7 @@ Filtrar e Extrair Dados não produz item quando o texto recebido contém apenas 
 
 ## Texto final vazio após limpeza (QA-BIA-037)
 Enviar mensagem recusa o texto final composto apenas por espaços, formatação Unicode (Cf) e controles (Cc), depois da limpeza/restauração de links e antes de chamar HTTP. Usa o erro existente Texto da resposta vazio, sem item de envio/recibo/fallback/retry. Texto ou emoji com formatação permanece literal; pontuação também conta como conteúdo. Essa guarda final complementa as recusas da entrada e da IA e não presume que todas as rotas já foram validadas no runtime. Regressões Java executam o Code com HTTP/autorização fictícios, sem n8n/Evolution/WhatsApp reais. Sem remoção de histórico, alteração do grafo ou garantia exatamente uma vez; reserva durável/reconciliação e n8n isolado permanecem pendentes. Critérios em ../qa/KNOWN_ISSUES.md.
+
+
+### Texto final com pares UTF-16 completos
+O remetente recusa texto com unidades UTF-16 isoladas depois da limpeza/restauração de links e antes de solicitar envio. Não repara a resposta nem tenta novamente; Unicode válido, incluindo emojis e U+FFFD literal, mantém conteúdo/metadados. QA-BIA-038 tem cinco JUnit novos, 370 previstos: 48 negativos sem chamadas/itens e oito positivos completos. Sonda local executa somente Code exportado com HTTP fictício; conferir regressão integral/logs no PR #2. Não comprova n8n/item linking/WhatsApp reais, passagem desse caso por todo o grafo, entrega externa ou exatamente uma vez. Sem migração, serviços/dependências novos ou dados reais.

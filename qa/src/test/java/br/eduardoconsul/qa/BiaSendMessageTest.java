@@ -374,4 +374,48 @@ class BiaSendMessageTest {
     assertEquals(text,out.path("calls").get(0).path("body").path("text").asText());
   }
 
+  @ParameterizedTest(name="texto final UTF-16 incompleto: {0}")
+  @ValueSource(strings={"literal","markdown","link","misto"})
+  void textoFinalUtf16IncompletoRecusaAntesDoHttpSemItemOuRetry(String style) throws Exception {
+    for(char unit:new char[]{(char)0xD800,(char)0xDBFF,(char)0xDC00,(char)0xDFFF}) {
+      for(String raw:new String[]{unit+"QA","QA"+unit+"fim","QA"+unit}) {
+        String text=switch(style) {
+          case "markdown" -> "**"+raw+"**";
+          case "link" -> "https://www.suaempresa.com.br/"+raw;
+          case "misto" -> "👩‍💻 "+raw+" 😊";
+          default -> raw;
+        };
+        var data=Map.of("numero","550000000001","textoResposta",text,"mensagem_origem_id",7,
+          "message_id_atual","qa-malformed-final","metadataQA",Map.of("origem","fixture isolada"));
+        var response=Map.of("key",Map.of("id","qa-unused","fromMe",true,"remoteJid","550000000001@s.whatsapp.net"),"status","PENDING");
+        JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+        assertEquals("Texto da resposta contém UTF-16 incompleto",out.path("error").path("message").asText());
+        assertEquals(0,out.path("calls").size(),"Texto malformado não é reparado/enviado; sem retry");
+        assertFalse(out.has("result"),"Sem item confirmado ou indeterminado quando nenhuma chamada foi tentada");
+      }
+    }
+  }
+
+  @Test void textoFinalUnicodeCompletoPreservaExtremosEmojiReplacementLiteralEMetadados() throws Exception {
+    for(int point:new int[]{0x10000,0x1F60A,0x10FFFF,0xFFFD}) {
+      String unicode=new String(Character.toChars(point));
+      String text="Olá D'Ávila QA "+unicode+" 👩‍💻\nLinha\tA\u200CB";
+      for(String incoming:new String[]{text,"**"+text+"**"}) {
+        var data=Map.of("numero","550000000001","textoResposta",incoming,"mensagem_atual","Entrada QA",
+          "remote_jid_atual","550000000001@s.whatsapp.net","cliente",Map.of("nome","Pessoa QA"),
+          "message_id_atual","qa-unicode-final","mensagem_origem_id",7,"metadataQA",Map.of("origem","fixture isolada"));
+        var response=Map.of("key",Map.of("id","qa-sent","fromMe",true,"remoteJid","550000000001@s.whatsapp.net"),"status","PENDING");
+        JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+        assertFalse(out.has("error"));assertRequest(out);assertEquals(1,out.path("result").size());
+        com.fasterxml.jackson.databind.node.ObjectNode expected=JSON.valueToTree(data);
+        expected.put("numero","550000000001").put("remoteJid","550000000001@s.whatsapp.net").put("mensagem","Entrada QA")
+          .put("pushName","Pessoa QA").put("textoResposta",text).put("enviado",true);
+        expected.set("bodyEnviado",JSON.valueToTree(Map.of("number","550000000001","text",text)));
+        expected.set("response",JSON.valueToTree(response));
+        assertEquals(expected,out.path("result").get(0).path("json"),"Mantém conteúdo Unicode válido e metadados literais");
+        assertEquals(text,out.path("calls").get(0).path("body").path("text").asText());
+      }
+    }
+  }
+
 }
