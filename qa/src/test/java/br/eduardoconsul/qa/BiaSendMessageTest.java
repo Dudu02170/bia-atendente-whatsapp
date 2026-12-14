@@ -418,4 +418,74 @@ class BiaSendMessageTest {
     }
   }
 
+  private static com.fasterxml.jackson.databind.node.ObjectNode payloadComResultadoAnterior(String scenario) {
+    var data=JSON.createObjectNode().put("numero","550000000001").put("textoResposta","  Resposta QA  ")
+      .put("mensagem_origem_id",7).put("message_id_atual","qa-atual").put("mensagem","Entrada QA")
+      .put("remoteJid","550000000001@s.whatsapp.net").put("pushName","Pessoa QA");
+    data.set("metadataQA",JSON.valueToTree(Map.of("enviado","metadado literal","response",Map.of("preservar",true))));
+    data.put("enviado",scenario.equals("confirmado")).put("resultadoEnvio","indeterminado")
+      .put("erroMensagem","Erro anterior QA").put("erroStatus",500);
+    data.set("response",JSON.valueToTree(Map.of("key",Map.of("id","qa-recibo-antigo"))));
+    data.set("bodyEnviado",JSON.valueToTree(Map.of("number","550000000099","text","Texto anterior QA")));
+    data.set("erroBody",JSON.valueToTree(Map.of("anterior",true)));
+    if(scenario.equals("tipos_incompativeis")) {
+      data.set("enviado",JSON.createArrayNode().add("antigo"));data.putNull("response");data.put("resultadoEnvio",42);
+      data.set("erroMensagem",JSON.createObjectNode().put("antigo",true));data.put("erroStatus",false);
+      data.put("erroBody","anterior literal");data.putNull("bodyEnviado");
+    }
+    return data;
+  }
+
+  private static com.fasterxml.jackson.databind.node.ObjectNode resultadoSemDiagnosticoAnterior(JsonNode data) {
+    com.fasterxml.jackson.databind.node.ObjectNode expected=data.deepCopy();
+    expected.remove(java.util.List.of("enviado","resultadoEnvio","response","bodyEnviado","erroMensagem","erroStatus","erroBody"));
+    expected.put("textoResposta","Resposta QA");
+    expected.set("bodyEnviado",JSON.valueToTree(Map.of("number","550000000001","text","Resposta QA")));
+    return expected;
+  }
+
+  @ParameterizedTest(name="recibo atual sem erro herdado: {0}")
+  @ValueSource(strings={"confirmado","indeterminado","tipos_incompativeis"})
+  void sucessoAtualNaoHerdaDiagnosticoOuCorpoDeOutraTentativa(String scenario) throws Exception {
+    var data=payloadComResultadoAnterior(scenario);
+    var response=Map.of("key",Map.of("id","qa-recibo-atual","fromMe",true,"remoteJid","550000000001@s.whatsapp.net"),"status","PENDING");
+    JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+    assertFalse(out.has("error"));assertRequest(out);assertEquals(1,out.path("result").size());
+    var expected=resultadoSemDiagnosticoAnterior(data);
+    expected.put("enviado",true);expected.set("response",JSON.valueToTree(response));
+    assertEquals(expected,out.path("result").get(0).path("json"),"Só recibo atual, correlação e metadados de domínio");
+    assertFalse(out.path("result").get(0).path("json").has("resultadoEnvio"));
+    assertFalse(out.path("result").get(0).path("json").has("erroMensagem"));
+  }
+
+  @ParameterizedTest(name="recibo atual incompatível sem recibo herdado: {0}")
+  @ValueSource(strings={"confirmado","indeterminado","tipos_incompativeis"})
+  void reciboIncompativelNaoHerdaConfirmacaoOuStatusDeOutraTentativa(String scenario) throws Exception {
+    var data=payloadComResultadoAnterior(scenario);
+    var response=Map.of("key",Map.of("id","qa-recibo-atual"),"status","UNKNOWN");
+    JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+    assertFalse(out.has("error"));assertRequest(out);assertEquals(1,out.path("result").size());
+    var expected=resultadoSemDiagnosticoAnterior(data);
+    expected.put("enviado",false).put("resultadoEnvio","indeterminado")
+      .put("erroMensagem","Resposta da Evolution sem confirmação válida de envio");
+    expected.set("erroBody",JSON.valueToTree(response));
+    assertEquals(expected,out.path("result").get(0).path("json"),"Preserva só diagnóstico da resposta atual, sem retry");
+    assertFalse(out.path("result").get(0).path("json").has("response"));
+    assertFalse(out.path("result").get(0).path("json").has("erroStatus"));
+  }
+
+  @ParameterizedTest(name="rejeição atual sem recibo herdado: {0}")
+  @ValueSource(strings={"confirmado","indeterminado","tipos_incompativeis"})
+  void rejeicaoAtualNaoHerdaReciboEDiagnosticoDeOutraTentativa(String scenario) throws Exception {
+    var data=payloadComResultadoAnterior(scenario);
+    var failure=Map.of("message","Erro atual QA","statusCode",503,"error",Map.of("atual",true));
+    JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("throwValue",failure));
+    assertFalse(out.has("error"));assertRequest(out);assertEquals(1,out.path("result").size());
+    var expected=resultadoSemDiagnosticoAnterior(data);
+    expected.put("enviado",false).put("resultadoEnvio","indeterminado").put("erroMensagem","Erro atual QA").put("erroStatus",503);
+    expected.set("erroBody",JSON.valueToTree(Map.of("atual",true)));
+    assertEquals(expected,out.path("result").get(0).path("json"),"Sem recibo de outra tentativa ou perda de correlação");
+    assertFalse(out.path("result").get(0).path("json").has("response"));
+  }
+
 }

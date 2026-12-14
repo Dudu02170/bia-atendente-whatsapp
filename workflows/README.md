@@ -185,3 +185,7 @@ Enviar mensagem recusa o texto final composto apenas por espaços, formatação 
 
 ### Texto final com pares UTF-16 completos
 O remetente recusa texto com unidades UTF-16 isoladas depois da limpeza/restauração de links e antes de solicitar envio. Não repara a resposta nem tenta novamente; Unicode válido, incluindo emojis e U+FFFD literal, mantém conteúdo/metadados. QA-BIA-038 tem cinco JUnit novos, 370 previstos: 48 negativos sem chamadas/itens e oito positivos completos. Sonda local executa somente Code exportado com HTTP fictício; conferir regressão integral/logs no PR #2. Não comprova n8n/item linking/WhatsApp reais, passagem desse caso por todo o grafo, entrega externa ou exatamente uma vez. Sem migração, serviços/dependências novos ou dados reais.
+
+
+## Resultado do remetente pertence à tentativa atual
+Enviar mensagem não reutiliza os campos de resultado de envio recebidos na entrada: enviado, resultadoEnvio, response, bodyEnviado, erroMensagem, erroStatus e erroBody são compostos para a tentativa atual. Sucesso mantém somente o recibo atual; resposta indeterminada não apresenta um recibo antigo. Demais metadados e correlação permanecem. Não apaga histórico nem autoriza repetição automática. QA-BIA-039 verifica a unidade exportada com HTTP fictício, não runtime n8n ou serviços reais; reserva/reconciliação durável continuam pendentes. Evidências/limites em ../qa/KNOWN_ISSUES.md.

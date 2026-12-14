@@ -243,3 +243,9 @@ Seis JUnit novos, 365 previstos no total (89 remetente), preservando os 359 ante
 
 ## Texto final bem formado (QA-BIA-038)
 Cinco JUnit novos, 370 previstos (94 remetente, 82 JDBC/PostgreSQL), mantendo os 365 anteriores intactos. Quatro cenários parametrizados recusam 48 textos com substitutas UTF-16 isoladas antes do HTTP; um positivo confere oito saídas completas com Unicode válido, emoji/ZWJ, extremos e U+FFFD literal. Code real local: 48 tentativas antes, 48 recusas depois, oito positivos idênticos e entrada intacta; sintaxe de todos os Code aprovada. Não executou Java/Maven/Docker localmente. Conferir integral/logs no Actions e PR #2. HTTP/autorização fictícios, sem runtime n8n ou integração externa; demais nós/grafo/SQL/adaptadores/dependências intactos. Critérios e limites em KNOWN_ISSUES.md.
+
+
+## QA-BIA-039 — Resultado da tentativa atual sem evidência herdada
+Nove casos novos, 379 previstos (103 remetente, 82 PostgreSQL), preservam os 370 anteriores e suas asserções. Três conjuntos parametrizados comparam a saída completa em sucesso, recibo incompatível e rejeição quando a entrada contém resultado/diagnóstico anterior, inclusive tipos inesperados. Exigem um único HTTP fictício, corpo/recibo/erro atuais e metadados de domínio/correlação intactos. Suporte, adaptadores e dependências mantidos. Code real reproduziu três misturas antes e as eliminou na sonda local; JSON e sintaxe de todos os Code aprovados. Java/Maven serão executados pelo Actions (Maven não disponível neste terminal). Conferir resultado/logs no PR #2.
+
+Não é n8n/WhatsApp/Evolution/Anthropic real nem garantia de deduplicação/entrega. PostgreSQL/JDBC continua real e descartável na suíte; sem dado/credencial real, migração ou envio externo. Critérios/pendências em KNOWN_ISSUES.md. Branch fora da main.
