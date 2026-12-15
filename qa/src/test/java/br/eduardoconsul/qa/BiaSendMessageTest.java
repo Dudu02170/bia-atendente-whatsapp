@@ -488,4 +488,57 @@ class BiaSendMessageTest {
     assertFalse(out.path("result").get(0).path("json").has("response"));
   }
 
+
+
+  private static com.fasterxml.jackson.databind.node.ObjectNode destinatarioPayload(String field, JsonNode recipient) {
+    var data=JSON.createObjectNode().put("textoResposta","  Resposta QA  ")
+      .put("mensagem_origem_id",7).put("message_id_atual","qa-destinatario");
+    data.set("metadataQA",JSON.valueToTree(Map.of("origem","fixture isolada")));
+    if(field.equals("cliente.telefone")) {
+      var client=JSON.createObjectNode().put("nome","Pessoa QA");client.set("telefone",recipient);data.set("cliente",client);
+    } else data.set(field,recipient);
+    return data;
+  }
+
+  @ParameterizedTest(name="destinatário inválido no campo: {0}")
+  @ValueSource(strings={"numero","telefone","cliente.telefone","remoteJid","remote_jid_atual"})
+  void destinatarioInvalidoNaoViraOutroNumeroNemTentaHttp(String field) throws Exception {
+    JsonNode invalid=JSON.readTree("""
+      ["550000000001@lid","550000000001@g.us","550000000001@broadcast","550000000001@example.test",
+       "x550000000001","550000000001 ext 42","550000000001:7@s.whatsapp.net","+550000000001@s.whatsapp.net",
+       "5.5e11","550000000001/2","123456789012345678901","123456789012345678901@s.whatsapp.net",
+       550000000001,["550000000001"],{"telefone":"550000000001"},true]
+      """);
+    for(JsonNode recipient:invalid) {
+      var data=destinatarioPayload(field,recipient);
+      if(field.equals("numero")) data.put("telefone","550000000099"); // Não substituir identidade primária inválida pelo fallback.
+      var response=Map.of("key",Map.of("id","qa-nao-deve-ser-usado"));
+      JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+      assertEquals("Destinatário inválido para envio",out.path("error").path("message").asText(),field+" "+recipient);
+      assertEquals(0,out.path("calls").size(),"Recusa antes do HTTP fictício; sem retry ou destinatário alternativo");
+      assertFalse(out.has("result"),"Sem recibo ou resultado indeterminado se nenhuma tentativa ocorreu");
+    }
+  }
+
+  @Test void telefonesFormatadosJidCanonicoELimitesTextuaisPreservamSaidaEMetadadosNosCincoCampos() throws Exception {
+    for(String field:new String[]{"numero","telefone","cliente.telefone","remoteJid","remote_jid_atual"}) {
+      for(String raw:new String[]{"550000000001","+55 (00) 0000-0001"," 550000000001@s.whatsapp.net ",
+        "55.000.000.0001","1","12345678901234567890"}) {
+        String number=raw.replace("@s.whatsapp.net","").replaceAll("\\D","");
+        var data=destinatarioPayload(field,JSON.valueToTree(raw));
+        var response=Map.of("key",Map.of("id","qa-recibo","fromMe",true,"remoteJid",number+"@s.whatsapp.net"),"status","PENDING");
+        JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+        assertFalse(out.has("error"));assertEquals(1,out.path("calls").size());assertEquals(1,out.path("result").size());
+        var body=Map.of("number",number,"text","Resposta QA");
+        assertEquals(JSON.valueToTree(Map.of("method","POST","url","http://evolution:8080/message/sendText/qa-isolated",
+          "headers",Map.of("apikey","qa-fake-key","Content-Type","application/json"),"body",body,"json",true)),out.path("calls").get(0));
+        com.fasterxml.jackson.databind.node.ObjectNode expected=data.deepCopy();
+        expected.put("numero",number).put("textoResposta","Resposta QA").put("enviado",true).put("mensagem","")
+          .put("remoteJid",data.has("remoteJid")?raw:data.has("remote_jid_atual")?raw:"")
+          .put("pushName",field.equals("cliente.telefone")?"Pessoa QA":"");
+        expected.set("bodyEnviado",JSON.valueToTree(body));expected.set("response",JSON.valueToTree(response));
+        assertEquals(expected,out.path("result").get(0).path("json"),"Sem alteração dos metadados ou regras de recibo");
+      }
+    }
+  }
 }
