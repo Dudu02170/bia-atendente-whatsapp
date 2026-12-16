@@ -388,3 +388,10 @@ Correção: valida o destinatário escolhido antes da limpeza do texto/HTTP. Ace
 Aceitação: seis JUnit novos, 385 previstos (109 remetente e 82 PostgreSQL), mantendo os 379 casos/asserções anteriores. Cinco parametrizados cobrem 16 negativos em cada alias, incluindo recusa de primário inválido com fallback válido; um positivo cobre 30 combinações dos cinco aliases, formatação/JID e limites 1/20 com requisição e saída JSON completas, correlação e metadados preservados. Sonda local reconfirmou sete tentativas antigas e sete recusas após a correção; quatro positivos idênticos. Sintaxe de todos os Code aprovada e comparação do workflow confirma mudança apenas no Code do remetente. Resultado Java/JUnit/PostgreSQL integral e logs no Actions/PR #2.
 
 Limites: autorização/HTTP fictícios e Java chamando Code via Node não executam runtime/nós/item linking n8n, webhook ou Evolution/WhatsApp/Anthropic reais. PostgreSQL/JDBC da suíte é real descartável. Não comprova entrega, existência do telefone ou exatamente uma vez; reserva durável/reconciliação e validação n8n isolada permanecem pendentes. Sem dados/credenciais reais, envio externo, migração, dependência/serviço novo, merge ou force-push. Branch fix/schema-timestamp → qa/test-automation, dependente do PR #1 aberto, fora da main.
+
+
+## QA-BIA-041 — Timestamp textual em outra base (16/12/2026)
+
+O filtro convertia textos como `0x6553f100` em segundos e aceitava a mensagem. Agora o timestamp textual precisa usar sintaxe decimal antes da conversão. Números, texto decimal com espaços externos, frações, expoentes decimais e o tratamento de timestamp ausente conservam o fluxo anterior.
+
+Aceitação — seis formatos não decimais produzem zero itens em evento direto e no envelope body. Timestamps decimais equivalentes mantêm o item completo e os milissegundos da data ISO. JUnit executa o Code exportado via adaptador Node. O PostgreSQL da suíte roda em container descartável.

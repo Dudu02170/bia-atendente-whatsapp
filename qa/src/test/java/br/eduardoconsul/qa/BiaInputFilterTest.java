@@ -345,4 +345,25 @@ class BiaInputFilterTest {
       }
     }
   }
+
+
+  @ParameterizedTest
+  @ValueSource(strings = {"0x6553f100", " 0X10 ", "0b101", " 0B11 ", "0o10", " 0O11 "})
+  void rejeitaTimestampTextualEmOutraBase(String timestamp) throws Exception {
+    ObjectNode event = withDataValue("messageTimestamp", JSON.getNodeFactory().textNode(timestamp));
+    assertEquals(0, runFilter(event).size());
+    assertEquals(0, runFilter(JSON.createObjectNode().set("body", event)).size());
+  }
+
+  @Test void preservaSegundosDecimaisNumericosETextuais() throws Exception {
+    JsonNode expected = runFilter(withDataValue("messageTimestamp", JSON.getNodeFactory().numberNode(1700000000.125)));
+    assertEquals(1, expected.size());
+    assertEquals(1700000000.125, expected.get(0).path("json").path("timestamp").asDouble());
+    assertEquals("2023-11-14T22:13:20.125Z", expected.get(0).path("json").path("dataHora").asText());
+    for (String timestamp : new String[]{"1700000000.125", " +1700000000.125 ", "1.700000000125e9"}) {
+      ObjectNode event = withDataValue("messageTimestamp", JSON.getNodeFactory().textNode(timestamp));
+      assertEquals(expected, runFilter(event));
+      assertEquals(expected, runFilter(JSON.createObjectNode().set("body", event)));
+    }
+  }
 }
