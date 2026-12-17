@@ -366,4 +366,27 @@ class BiaInputFilterTest {
       assertEquals(expected, runFilter(JSON.createObjectNode().set("body", event)));
     }
   }
+
+  @ParameterizedTest
+  @ValueSource(strings = {" ", " \t\n ", "\u00A0", "\u200B\u2060", "\u001F", " \u200B\t "})
+  void rejeitaIdNaoVazioCompostoApenasDeCaracteresInvisiveis(String messageId) throws Exception {
+    ObjectNode event = withKeyValue("id", JSON.getNodeFactory().textNode(messageId));
+    assertEquals(0, runFilter(event).size());
+    assertEquals(0, runFilter(JSON.createObjectNode().set("body", event)).size());
+  }
+
+  @Test void preservaIdAusenteVazioOuComConteudoLiteral() throws Exception {
+    ObjectNode withoutId = validEvent();
+    ((ObjectNode) withoutId.path("data").path("key")).remove("id");
+    ObjectNode emptyId = withKeyValue("id", JSON.getNodeFactory().textNode(""));
+    String literalId = " id\u200B-QA \t";
+    ObjectNode literal = withKeyValue("id", JSON.getNodeFactory().textNode(literalId));
+
+    for (ObjectNode event : new ObjectNode[]{withoutId, emptyId, literal}) {
+      JsonNode result = runFilter(event);
+      assertEquals(1, result.size());
+      assertEquals(event == literal ? literalId : "", result.get(0).path("json").path("messageId").asText());
+      assertEquals(result, runFilter(JSON.createObjectNode().set("body", event)));
+    }
+  }
 }

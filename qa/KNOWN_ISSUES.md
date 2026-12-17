@@ -395,3 +395,10 @@ Limites: autorização/HTTP fictícios e Java chamando Code via Node não execut
 O filtro convertia textos como `0x6553f100` em segundos e aceitava a mensagem. Agora o timestamp textual precisa usar sintaxe decimal antes da conversão. Números, texto decimal com espaços externos, frações, expoentes decimais e o tratamento de timestamp ausente conservam o fluxo anterior.
 
 Aceitação — seis formatos não decimais produzem zero itens em evento direto e no envelope body. Timestamps decimais equivalentes mantêm o item completo e os milissegundos da data ISO. JUnit executa o Code exportado via adaptador Node. O PostgreSQL da suíte roda em container descartável.
+
+
+## QA-BIA-042 — ID de entrada invisível (17/12/2026)
+
+Um identificador não vazio formado só por espaços, formatação ou controles era encaminhado como chave de deduplicação. Como o SQL converte somente a string vazia em NULL, eventos com o mesmo identificador invisível podiam ser tratados como repetição ou colisão.
+
+O filtro descarta esse tipo de evento antes de gravar. ID ausente ou vazio segue pelo caminho legado, e valores com conteúdo são mantidos literalmente. A regressão JUnit cobre os dois envelopes de entrada, sem runtime n8n ou chamadas externas.
