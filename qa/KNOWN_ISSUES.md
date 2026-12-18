@@ -402,3 +402,10 @@ Aceitação — seis formatos não decimais produzem zero itens em evento direto
 Um identificador não vazio formado só por espaços, formatação ou controles era encaminhado como chave de deduplicação. Como o SQL converte somente a string vazia em NULL, eventos com o mesmo identificador invisível podiam ser tratados como repetição ou colisão.
 
 O filtro descarta esse tipo de evento antes de gravar. ID ausente ou vazio segue pelo caminho legado, e valores com conteúdo são mantidos literalmente. A regressão JUnit cobre os dois envelopes de entrada, sem runtime n8n ou chamadas externas.
+
+
+## QA-BIA-043 — Campo sem conteúdo ocultava texto ou legenda (18/12/2026)
+
+O filtro busca o primeiro conteúdo nos formatos já suportados, na ordem original. Campos ausentes, vazios ou compostos apenas de espaços, controles ou formatação não ocultam o texto ou a legenda seguinte. Um campo malformado antes do primeiro conteúdo continua fazendo o filtro recusar todo o evento.
+
+A regressão JUnit cobre texto estendido e legendas de imagem ou vídeo nos dois envelopes. Também verifica a prioridade de texto quando ambos os campos têm conteúdo e a rejeição de tipo numérico ou NUL antes de uma legenda.

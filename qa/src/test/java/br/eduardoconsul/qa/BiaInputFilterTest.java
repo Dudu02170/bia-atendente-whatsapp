@@ -389,4 +389,43 @@ class BiaInputFilterTest {
       assertEquals(result, runFilter(JSON.createObjectNode().set("body", event)));
     }
   }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"extended", "image", "video"})
+  void recuperaTextoSuportadoDepoisDeCamposSemConteudo(String channel) throws Exception {
+    ObjectNode event = validEvent();
+    ObjectNode data = (ObjectNode) event.path("data");
+    ObjectNode message = (ObjectNode) data.path("message");
+    message.put("conversation", " \t");
+    message.putObject("extendedTextMessage").put("text", "\u200B");
+    message.putObject("imageMessage").put("caption", "");
+    switch (channel) {
+      case "extended" -> ((ObjectNode) message.path("extendedTextMessage")).put("text", "  Legenda QA 👩‍💻  ");
+      case "image" -> ((ObjectNode) message.path("imageMessage")).put("caption", "  Legenda QA 👩‍💻  ");
+      case "video" -> message.putObject("videoMessage").put("caption", "  Legenda QA 👩‍💻  ");
+      default -> fail("Canal QA desconhecido");
+    }
+
+    ObjectNode expectedEvent = validEvent();
+    setTextChannel((ObjectNode) expectedEvent.path("data"), channel, "Legenda QA 👩‍💻");
+    JsonNode expected = runFilter(expectedEvent);
+    assertEquals(1, expected.size());
+    assertEquals(expected, runFilter(event));
+    assertEquals(expected, runFilter(JSON.createObjectNode().set("body", event)));
+  }
+
+  @Test void preservaPrioridadeERecusaCampoInvalidoAntesDeLegenda() throws Exception {
+    ObjectNode event = validEvent();
+    JsonNode expected = runFilter(event);
+    ObjectNode data = (ObjectNode) event.path("data");
+    ObjectNode message = (ObjectNode) data.path("message");
+    message.putObject("imageMessage").put("caption", "Legenda secundaria QA");
+    assertEquals(expected, runFilter(event));
+    for (JsonNode invalid : new JsonNode[]{JSON.getNodeFactory().numberNode(42),
+        JSON.getNodeFactory().textNode(String.valueOf((char) 0))}) {
+      message.set("conversation", invalid);
+      assertEquals(0, runFilter(event).size());
+      assertEquals(0, runFilter(JSON.createObjectNode().set("body", event)).size());
+    }
+  }
 }
