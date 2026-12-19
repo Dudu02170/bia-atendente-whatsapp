@@ -409,3 +409,8 @@ O filtro descarta esse tipo de evento antes de gravar. ID ausente ou vazio segue
 O filtro busca o primeiro conteúdo nos formatos já suportados, na ordem original. Campos ausentes, vazios ou compostos apenas de espaços, controles ou formatação não ocultam o texto ou a legenda seguinte. Um campo malformado antes do primeiro conteúdo continua fazendo o filtro recusar todo o evento.
 
 A regressão JUnit cobre texto estendido e legendas de imagem ou vídeo nos dois envelopes. Também verifica a prioridade de texto quando ambos os campos têm conteúdo e a rejeição de tipo numérico ou NUL antes de uma legenda.
+
+
+## QA-BIA-044 — Caracteres Unicode ignoráveis isolados (19/12/2026)
+
+Alguns caracteres Unicode ignoráveis, como seletores de variação, passavam sozinhos pelo filtro. A verificação de conteúdo agora cobre essa propriedade Unicode. A decisão vale para texto e ID, sem remover caracteres de mensagens, legendas ou IDs aceitos.

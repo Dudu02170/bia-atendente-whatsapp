@@ -428,4 +428,32 @@ class BiaInputFilterTest {
       assertEquals(0, runFilter(JSON.createObjectNode().set("body", event)).size());
     }
   }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"\u034F", "\uFE0F", "\u3164"})
+  void caracteresUnicodeIgnoraveisSozinhosNaoGeramTextoOuIdentidade(String invisible) throws Exception {
+    ObjectNode textEvent = validEvent();
+    setTextChannel((ObjectNode) textEvent.path("data"), "conversation", " " + invisible + " ");
+    ObjectNode idEvent = withKeyValue("id", JSON.getNodeFactory().textNode(invisible));
+    for (ObjectNode event : new ObjectNode[]{textEvent, idEvent}) {
+      assertEquals(0, runFilter(event).size());
+      assertEquals(0, runFilter(JSON.createObjectNode().set("body", event)).size());
+    }
+  }
+
+  @Test void seletorDeVariacaoPreservaEmojiEPermiteUsarLegendaAposCampoVazio() throws Exception {
+    ObjectNode event = validEvent();
+    ObjectNode message = (ObjectNode) event.path("data").path("message");
+    message.put("conversation", "\uFE0F");
+    message.putObject("imageMessage").put("caption", "  Café ☕\uFE0F  ");
+    ((ObjectNode) event.path("data").path("key")).put("id", "qa\u034F-id");
+
+    for (JsonNode input : new JsonNode[]{event, JSON.createObjectNode().set("body", event)}) {
+      JsonNode result = runFilter(input);
+      assertEquals(1, result.size());
+      JsonNode output = result.get(0).path("json");
+      assertEquals("Café ☕\uFE0F", output.path("mensagem").asText());
+      assertEquals("qa\u034F-id", output.path("messageId").asText());
+    }
+  }
 }
