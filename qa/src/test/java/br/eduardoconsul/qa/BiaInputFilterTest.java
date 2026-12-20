@@ -456,4 +456,29 @@ class BiaInputFilterTest {
       assertEquals("qa\u034F-id", output.path("messageId").asText());
     }
   }
+
+  @ParameterizedTest
+  @ValueSource(strings = {" ", " \t\n ", "\u200B\u2060", "\uFE0F", "\u001F"})
+  void trataNomeSemConteudoComoAusenteSemDescartarMensagem(String pushName) throws Exception {
+    ObjectNode semNome = validEvent();
+    ((ObjectNode) semNome.path("data")).remove("pushName");
+    JsonNode expected = runFilter(semNome);
+    assertEquals(1, expected.size());
+    assertEquals("Cliente", expected.get(0).path("json").path("nome").asText());
+    assertEquals("", expected.get(0).path("json").path("pushName").asText());
+
+    ObjectNode event = withDataValue("pushName", JSON.getNodeFactory().textNode(pushName));
+    assertEquals(expected, runFilter(event));
+    assertEquals(expected, runFilter(JSON.createObjectNode().set("body", event)));
+  }
+
+  @Test void preservaNomeComConteudoLiteralECaracteresIgnoraveis() throws Exception {
+    String name = "  Café ☕\uFE0F QA\u200B  ";
+    ObjectNode event = withDataValue("pushName", JSON.getNodeFactory().textNode(name));
+    JsonNode result = runFilter(event);
+    assertEquals(1, result.size());
+    assertEquals(name, result.get(0).path("json").path("nome").asText());
+    assertEquals(name, result.get(0).path("json").path("pushName").asText());
+    assertEquals(result, runFilter(JSON.createObjectNode().set("body", event)));
+  }
 }
