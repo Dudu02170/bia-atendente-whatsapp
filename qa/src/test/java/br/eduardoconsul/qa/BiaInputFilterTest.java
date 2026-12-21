@@ -291,18 +291,22 @@ class BiaInputFilterTest {
   }
 
   private static JsonNode runFilter(JsonNode input) throws Exception {
+    JsonNode result = executeFilter(input, false);
+    assertTrue(result.isArray(), "Filtro deve retornar array: " + result);
+    return result;
+  }
+
+  private static JsonNode executeFilter(JsonNode input, boolean captureLogs) throws Exception {
     // No n8n server or external service: only the exported filter and fictitious input.
     Process process = new ProcessBuilder("node", "support/input-filter.cjs").redirectErrorStream(true).start();
     try {
       try (var stdin = process.getOutputStream()) {
-        stdin.write(JSON.writeValueAsBytes(Map.of("code", code, "input", input)));
+        stdin.write(JSON.writeValueAsBytes(Map.of("code", code, "input", input, "captureLogs", captureLogs)));
       }
       assertTrue(process.waitFor(10, TimeUnit.SECONDS), "Processo do filtro excedeu 10 segundos");
       String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
       assertEquals(0, process.exitValue(), "Falha ao executar filtro exportado: " + output);
-      JsonNode result = JSON.readTree(output);
-      assertTrue(result.isArray(), "Filtro deve retornar array: " + output);
-      return result;
+      return JSON.readTree(output);
     } finally {
       if (process.isAlive()) process.destroyForcibly();
     }
@@ -480,5 +484,23 @@ class BiaInputFilterTest {
     assertEquals(name, result.get(0).path("json").path("nome").asText());
     assertEquals(name, result.get(0).path("json").path("pushName").asText());
     assertEquals(result, runFilter(JSON.createObjectNode().set("body", event)));
+  }
+
+  @ParameterizedTest
+  @MethodSource("rejectedJidDiagnostics")
+  void diagnosticoDeJidRecusadoNaoIncluiIdentificador(String jid, String diagnostic) throws Exception {
+    ObjectNode event = withKeyValue("remoteJid", JSON.getNodeFactory().textNode(jid));
+    for (JsonNode input : new JsonNode[]{event, JSON.createObjectNode().set("body", event)}) {
+      JsonNode result = executeFilter(input, true);
+      assertEquals(JSON.createArrayNode(), result.path("items"));
+      assertEquals(JSON.createArrayNode().add(diagnostic), result.path("logs"));
+    }
+  }
+
+  static Stream<Arguments> rejectedJidDiagnostics() {
+    return Stream.of(
+      Arguments.of("550000000001@lid", "[LID BLOQUEADO]"),
+      Arguments.of("550000000002@example.invalid", "[JID INVÁLIDO]"),
+      Arguments.of("123456789012345678901@s.whatsapp.net", "[JID INVÁLIDO]"));
   }
 }
