@@ -503,4 +503,26 @@ class BiaInputFilterTest {
       Arguments.of("550000000002@example.invalid", "[JID INVÁLIDO]"),
       Arguments.of("123456789012345678901@s.whatsapp.net", "[JID INVÁLIDO]"));
   }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", " ", " \t\n ", "\u200B\u2060", "\uFE0F"})
+  void tipoSemConteudoUsaPadraoSemDescartarMensagem(String type) throws Exception {
+    ObjectNode absent = validEvent();
+    ((ObjectNode) absent.path("data")).remove("messageType");
+    JsonNode expected = runFilter(absent);
+    assertEquals(1, expected.size());
+    assertEquals("desconhecido", expected.get(0).path("json").path("tipoMensagem").asText());
+    ObjectNode event = withDataValue("messageType", JSON.getNodeFactory().textNode(type));
+    assertEquals(expected, runFilter(event));
+    assertEquals(expected, runFilter(JSON.createObjectNode().set("body", event)));
+  }
+
+  @Test void tipoComConteudoPermaneceLiteral() throws Exception {
+    String type = " custom\u200B-QA ";
+    ObjectNode event = withDataValue("messageType", JSON.getNodeFactory().textNode(type));
+    JsonNode result = runFilter(event);
+    assertEquals(1, result.size());
+    assertEquals(type, result.get(0).path("json").path("tipoMensagem").asText());
+    assertEquals(result, runFilter(JSON.createObjectNode().set("body", event)));
+  }
 }
