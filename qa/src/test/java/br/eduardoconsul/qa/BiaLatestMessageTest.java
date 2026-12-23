@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -16,12 +18,16 @@ class BiaLatestMessageTest {
   private static final ObjectMapper JSON = new ObjectMapper();
   private static PostgreSQLContainer pg;
   private static Connection db;
+  private static String filterCode;
   private static final Map<String,String> queries = new HashMap<>();
 
   @BeforeAll static void start() throws Exception {
-    for (JsonNode node : JSON.readTree(Path.of("../workflows/bia-atendimento.json").toFile()).path("nodes"))
+    for (JsonNode node : JSON.readTree(Path.of("../workflows/bia-atendimento.json").toFile()).path("nodes")) {
       if (node.path("parameters").has("query"))
         queries.put(node.path("name").asText(), node.path("parameters").path("query").asText());
+      if ("Filtrar e Extrair Dados".equals(node.path("name").asText()))
+        filterCode = node.path("parameters").path("jsCode").asText();
+    }
     pg = new PostgreSQLContainer("postgres:16-alpine")
       .withDatabaseName("bia_qa").withUsername("qa").withPassword("qa-local-only");
     pg.start();
@@ -170,6 +176,100 @@ class BiaLatestMessageTest {
     }
     assertEquals(leadsBefore,snapshot("leads_whatsapp"),"Consulta não modifica leads, inclusive o outro telefone");
     assertEquals(messagesBefore,snapshot("mensagens_whatsapp"),"Histórico completo permanece intacto");
+  }
+
+
+  @ParameterizedTest
+  @ValueSource(strings={"<ausente>",""," \t ","\u200B","\uFE0F"})
+  void nomeDePerfilAusentePreservaNomeConhecidoECadastro(String profileName) throws Exception {
+    String phone="550000000005",knownName="Pessoa D'Ávila QA";
+    for(boolean wrapped:new boolean[]{false,true}) {
+      prepareKnownLead(phone,knownName);
+      String leadBefore=leadWithoutUpdateTime(phone);
+      String othersBefore=snapshot("(SELECT * FROM leads_whatsapp WHERE telefone <> '"+phone+"')");
+      String historyBefore=snapshot("mensagens_whatsapp");
+      Map<String,String> input=filteredLeadInput(phone,profileName,wrapped);
+      assertEquals("Cliente",input.get("nome"),"Fallback real do filtro");
+      assertEquals("",input.get("pushName"),"Nome de perfil ausente explícito");
+      Map<String,String> result=output("Criar ou Atualizar Lead",input);
+      assertEquals(knownName,result.get("nome"),"Não sobrescrever nome conhecido pelo fallback");
+      assertEquals(phone,result.get("telefone"));
+      assertEquals("Mensagem QA",result.get("mensagem_atual"));
+      assertEquals(leadBefore,leadWithoutUpdateTime(phone),"Preserva criação, pausa do bot e dados do cadastro");
+      assertEquals(othersBefore,snapshot("(SELECT * FROM leads_whatsapp WHERE telefone <> '"+phone+"')"));
+      assertEquals(historyBefore,snapshot("mensagens_whatsapp"),"Upsert não altera histórico");
+      try(var s=db.createStatement();var rs=s.executeQuery("SELECT atualizado_em > TIMESTAMP '2000-01-01' FROM leads_whatsapp WHERE telefone='"+phone+"'")) {
+        assertTrue(rs.next());assertTrue(rs.getBoolean(1),"Atualiza data do atendimento");
+      }
+    }
+  }
+
+  @Test void nomeDePerfilInformadoAtualizaNomeInclusiveClienteLiteral() throws Exception {
+    String phone="550000000005";
+    for(String profileName:new String[]{"Cliente","Nova D'Ávila 👩‍💻"}) {
+      for(boolean wrapped:new boolean[]{false,true}) {
+        prepareKnownLead(phone,"Nome anterior QA");
+        JsonNode before=JSON.readTree(leadWithoutUpdateTime(phone));
+        Map<String,String> result=output("Criar ou Atualizar Lead",filteredLeadInput(phone,profileName,wrapped));
+        assertEquals(profileName,result.get("nome"),"Nome literal Cliente é nome informado, não ausência");
+        ((ObjectNode)before).put("nome",profileName);
+        assertEquals(before,JSON.readTree(leadWithoutUpdateTime(phone)),"Somente nome/data podem mudar");
+      }
+    }
+  }
+
+  @Test void novoLeadSemNomeDePerfilConservaDefaultCliente() throws Exception {
+    String phone="550000000005";
+    for(boolean wrapped:new boolean[]{false,true}) {
+      try(var s=db.createStatement()) { s.executeUpdate("DELETE FROM leads_whatsapp WHERE telefone='"+phone+"'"); }
+      Map<String,String> result=output("Criar ou Atualizar Lead",filteredLeadInput(phone,"<ausente>",wrapped));
+      assertEquals("Cliente",result.get("nome"));
+      try(var s=db.createStatement();var rs=s.executeQuery("SELECT nome,etapa_atual,bot_ativo FROM leads_whatsapp WHERE telefone='"+phone+"'")) {
+        assertTrue(rs.next());assertEquals("Cliente",rs.getString("nome"));
+        assertEquals("inicio",rs.getString("etapa_atual"));assertTrue(rs.getBoolean("bot_ativo"));assertFalse(rs.next());
+      }
+    }
+  }
+
+  @Test void entradaLegadaComNomeSemCampoPushNameMantemAtualizacaoExplicita() throws Exception {
+    String phone="550000000005";
+    prepareKnownLead(phone,"Nome anterior QA");
+    Map<String,String> input=new HashMap<>(filteredLeadInput(phone,"Atual D'Ávila QA",false));
+    input.remove("pushName");
+    assertEquals("Atual D'Ávila QA",output("Criar ou Atualizar Lead",input).get("nome"));
+  }
+
+  private static void prepareKnownLead(String phone,String name) throws Exception {
+    try(var s=db.prepareStatement("DELETE FROM leads_whatsapp WHERE telefone=?")) {
+      s.setString(1,phone);s.executeUpdate();
+    }
+    try(var s=db.prepareStatement("INSERT INTO leads_whatsapp (telefone,nome,etapa_atual,projeto,cidade,bot_ativo,criado_em,atualizado_em) VALUES (?,?,'acompanhamento','Projeto fictício','Cidade QA',false,TIMESTAMP '2000-01-01',TIMESTAMP '2000-01-01')")) {
+      s.setString(1,phone);s.setString(2,name);s.executeUpdate();
+    }
+  }
+
+  private static String leadWithoutUpdateTime(String phone) throws Exception {
+    try(var s=db.prepareStatement("SELECT (to_jsonb(l)-'atualizado_em')::text FROM leads_whatsapp l WHERE telefone=?")) {
+      s.setString(1,phone);try(var rs=s.executeQuery()) { assertTrue(rs.next());String row=rs.getString(1);assertFalse(rs.next());return row; }
+    }
+  }
+
+  private static Map<String,String> filteredLeadInput(String phone,String profileName,boolean wrapped) throws Exception {
+    ObjectNode event=JSON.createObjectNode().put("event","messages.upsert"),data=event.putObject("data");
+    data.putObject("key").put("remoteJid",phone+"@s.whatsapp.net").put("fromMe",false).put("id","qa-profile-name");
+    data.putObject("message").put("conversation","Mensagem QA");
+    data.put("messageTimestamp",1700000000).put("messageType","conversation");
+    if(!"<ausente>".equals(profileName)) data.put("pushName",profileName);
+    Process process=new ProcessBuilder("node","support/input-filter.cjs").start();
+    try {
+      try(var out=process.getOutputStream()) { JSON.writeValue(out,Map.of("code",filterCode,"input",wrapped?JSON.createObjectNode().set("body",event):event)); }
+      assertTrue(process.waitFor(10,TimeUnit.SECONDS),"Timeout filtro isolado");
+      assertEquals(0,process.exitValue(),new String(process.getErrorStream().readAllBytes(),StandardCharsets.UTF_8));
+      JsonNode result=JSON.readTree(process.getInputStream());assertEquals(1,result.size());
+      Map<String,String> values=new HashMap<>();
+      result.get(0).path("json").fields().forEachRemaining(entry->values.put(entry.getKey(),entry.getValue().asText()));
+      return values;
+    } finally { process.destroyForcibly(); }
   }
 
   private static String snapshot(String table) throws Exception {

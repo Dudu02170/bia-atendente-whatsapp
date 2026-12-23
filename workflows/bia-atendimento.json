@@ -116,7 +116,7 @@
     {
       "parameters": {
         "operation": "executeQuery",
-        "query": "INSERT INTO leads_whatsapp (telefone, nome, atualizado_em)\nVALUES (\n  '{{ $json.numero }}',\n  '{{ ($json.nome || $json.pushName || \"Cliente\").replace(/'/g, \"''\") }}',\n  NOW()\n)\nON CONFLICT (telefone) DO UPDATE SET\n  nome = COALESCE(NULLIF('{{ ($json.nome || $json.pushName || \"\").replace(/'/g, \"''\") }}', ''), leads_whatsapp.nome),\n  atualizado_em = NOW()\nRETURNING\n  leads_whatsapp.*,\n  '{{ $json.mensagem.replace(/'/g, \"''\") }}'::text AS mensagem_atual,\n  '{{ $json.remoteJid }}'::text AS remote_jid_atual,\n  '{{ ($json.messageId || \"\").replace(/'/g, \"''\") }}'::text AS message_id_atual,\n  '{{ ($json.tipoMensagem || \"\").replace(/'/g, \"''\") }}'::text AS tipo_mensagem_atual,\n  '{{ $json.dataHora || \"\" }}'::text AS data_hora_atual;",
+        "query": "INSERT INTO leads_whatsapp (telefone, nome, atualizado_em)\nVALUES (\n  '{{ $json.numero }}',\n  '{{ ($json.nome || $json.pushName || \"Cliente\").replace(/'/g, \"''\") }}',\n  NOW()\n)\nON CONFLICT (telefone) DO UPDATE SET\n  nome = COALESCE(NULLIF('{{ ($json.pushName !== undefined ? ($json.pushName || \"\") : ($json.nome || \"\")).replace(/'/g, \"''\") }}', ''), leads_whatsapp.nome),\n  atualizado_em = NOW()\nRETURNING\n  leads_whatsapp.*,\n  '{{ $json.mensagem.replace(/'/g, \"''\") }}'::text AS mensagem_atual,\n  '{{ $json.remoteJid }}'::text AS remote_jid_atual,\n  '{{ ($json.messageId || \"\").replace(/'/g, \"''\") }}'::text AS message_id_atual,\n  '{{ ($json.tipoMensagem || \"\").replace(/'/g, \"''\") }}'::text AS tipo_mensagem_atual,\n  '{{ $json.dataHora || \"\" }}'::text AS data_hora_atual;",
         "options": {}
       },
       "type": "n8n-nodes-base.postgres",

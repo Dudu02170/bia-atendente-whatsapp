@@ -414,3 +414,12 @@ A regressão JUnit cobre texto estendido e legendas de imagem ou vídeo nos dois
 ## QA-BIA-044 — Caracteres Unicode ignoráveis isolados (19/12/2026)
 
 Alguns caracteres Unicode ignoráveis, como seletores de variação, passavam sozinhos pelo filtro. A verificação de conteúdo agora cobre essa propriedade Unicode. A decisão vale para texto e ID, sem remover caracteres de mensagens, legendas ou IDs aceitos.
+
+
+## QA-BIA-045 — Nome padrão sobrescrevia nome conhecido (23/12/2026)
+
+O filtro retorna nome=Cliente e pushName vazio quando o evento não informa nome de perfil ou só contém caracteres sem conteúdo. A consulta de atualização usava nome antes de pushName e substituía o nome conhecido pelo fallback. A renderização isolada da consulta real reproduziu o valor Cliente na atualização; não houve alteração de banco real.
+
+O upsert mantém o nome armazenado quando pushName explícito está vazio. Nome informado, inclusive Cliente literal, continua atualizando; evento legado sem a propriedade pushName conserva a atualização por nome. Inserção de novo lead mantém o default Cliente. Campos de atendimento retornados, data de atualização e os demais dados seguem o contrato existente.
+
+Aceitação: oito JUnit adicionais executam filtro exportado via Node e consultas reais em PostgreSQL descartável. Cobrem nome ausente/vazio/espaços/Unicode ignorável nos dois envelopes, preservação integral do cadastro (exceto atualizado_em), bot pausado, outros leads/histórico, nome informado com apóstrofo/emoji, Cliente literal, novo cadastro e entrada legada. Os 422 casos anteriores permanecem; total previsto 430. Conferir Actions/logs no PR #2. Sem runtime/item linking n8n, Evolution/WhatsApp/IA reais, migração, dependência nova ou envio externo. Reserva durável/reconciliação e n8n isolado continuam pendentes; mudanças fora da main.
