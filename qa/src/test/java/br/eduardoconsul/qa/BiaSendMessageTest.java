@@ -541,4 +541,40 @@ class BiaSendMessageTest {
       }
     }
   }
+
+  @ParameterizedTest(name="recibo sem identidade visivel: {index}")
+  @ValueSource(strings={"\u200B\u2060","\u034F","\uFE0F","\u3164","\u001F"," \t\u200B\uFE0F\n"})
+  void reciboApenasInvisivelFicaIndeterminadoSemRetry(String id) throws Exception {
+    var data=JSON.createObjectNode().put("numero","550000000001").put("textoResposta","Resposta QA")
+      .put("message_id_atual","qa-origem").put("mensagem_origem_id",7);
+    data.set("extraQA",JSON.valueToTree(Map.of("origem","fixture","ids",java.util.List.of(2,3))));
+    var response=Map.of("key",Map.of("id",id,"fromMe",true,"remoteJid","550000000001@s.whatsapp.net"),"status","PENDING");
+    JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+    assertFalse(out.has("error"));assertEquals(1,out.path("calls").size(),"Uma tentativa ficticia, nenhum retry");
+    assertEquals(1,out.path("result").size());
+    var body=Map.of("number","550000000001","text","Resposta QA");
+    assertEquals(JSON.valueToTree(Map.of("method","POST","url","http://evolution:8080/message/sendText/qa-isolated",
+      "headers",Map.of("apikey","qa-fake-key","Content-Type","application/json"),"body",body,"json",true)),out.path("calls").get(0));
+    var expected=data.deepCopy();
+    expected.put("enviado",false).put("resultadoEnvio","indeterminado")
+      .put("erroMensagem","Resposta da Evolution sem confirmação válida de envio");
+    expected.set("bodyEnviado",JSON.valueToTree(body));expected.set("erroBody",JSON.valueToTree(response));
+    assertEquals(expected,out.path("result").get(0).path("json"),"Recibo bruto e correlacao preservados sem confirmar envio");
+    assertFalse(out.path("result").get(0).path("json").has("response"));
+  }
+
+  @Test void reciboComConteudoMantemIdLiteralInclusiveUnicodeIgnoravel() throws Exception {
+    for(String id:new String[]{"qa\u200B-id"," \u034FQA\uFE0F ","qa-👩‍💻","?"}) {
+      var data=JSON.createObjectNode().put("numero","550000000001").put("textoResposta","Resposta QA")
+        .put("message_id_atual","qa-origem").put("mensagem_origem_id",7).put("extraQA","literal");
+      var response=Map.of("key",Map.of("id",id,"fromMe",true,"remoteJid","550000000001@s.whatsapp.net"),"status","PENDING");
+      JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+      assertFalse(out.has("error"));assertEquals(1,out.path("calls").size());assertEquals(1,out.path("result").size());
+      var expected=data.deepCopy();
+      expected.put("enviado",true).put("remoteJid","").put("mensagem","").put("pushName","");
+      expected.set("bodyEnviado",JSON.valueToTree(Map.of("number","550000000001","text","Resposta QA")));
+      expected.set("response",JSON.valueToTree(response));
+      assertEquals(expected,out.path("result").get(0).path("json"),"Nao limpa nem repara identificadores com conteudo");
+    }
+  }
 }
