@@ -577,4 +577,30 @@ class BiaSendMessageTest {
       assertEquals(expected,out.path("result").get(0).path("json"),"Nao limpa nem repara identificadores com conteudo");
     }
   }
+
+  @ParameterizedTest(name="texto final apenas ignoravel: {index}")
+  @ValueSource(strings={"\u034F","\uFE0F","\u3164"," \t\u200B\uFE0F\n","**\u034F**","_\u3164_"})
+  void textoFinalApenasIgnoravelRecusaSemTentarHttp(String text) throws Exception {
+    var data=Map.of("numero","550000000001","textoResposta",text,"message_id_atual","qa-invisivel");
+    JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),
+      Map.of("response",Map.of("key",Map.of("id","qa-nao-usado"))));
+    assertEquals("Texto da resposta vazio",out.path("error").path("message").asText());
+    assertEquals(0,out.path("calls").size(),"Nenhuma tentativa ou retry");
+    assertFalse(out.has("result"));
+  }
+
+  @Test void textoFinalComConteudoPreservaIgnoraveisLiterais() throws Exception {
+    for(String text:new String[]{"QA\u034F","\u3164QA\uFE0F","👩‍💻\uFE0F","https://www.suaempresa.com.br/QA\u034F"}) {
+      var data=Map.of("numero","550000000001","textoResposta",text,"message_id_atual","qa-conteudo");
+      var response=Map.of("key",Map.of("id","qa-confirmado"));
+      JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+      assertFalse(out.has("error"));assertEquals(1,out.path("calls").size());
+      assertEquals(text,out.path("calls").get(0).path("body").path("text").asText());
+      com.fasterxml.jackson.databind.node.ObjectNode expected=JSON.valueToTree(data);
+      expected.put("enviado",true).put("remoteJid","").put("mensagem","").put("pushName","");
+      expected.set("bodyEnviado",JSON.valueToTree(Map.of("number","550000000001","text",text)));
+      expected.set("response",JSON.valueToTree(response));
+      assertEquals(expected,out.path("result").get(0).path("json"));
+    }
+  }
 }

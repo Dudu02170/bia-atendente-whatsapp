@@ -432,3 +432,12 @@ Reproduzido no Code Enviar mensagem com HTTP fictício: seis IDs compostos só d
 Aceitação: seis casos parametrizados negativos e um positivo (quatro IDs) novos no JUnit, preservando os 430 casos/asserções anteriores; total previsto 437. Negativos comparam saída e chamada completas, exigem uma única tentativa fictícia e nenhum response confirmado. Sonda local executou o Code exportado: seis falsos sucessos antes, seis resultados indeterminados depois e quatro positivos idênticos; sintaxe de todos os Code aprovada. Conferir regressão Java/PostgreSQL integral e logs no Actions/PR #2. Só muda a guarda do recibo no remetente, além de testes e estes critérios; grafo/demais nós, schema/migrações, adaptadores e dependências preservados.
 
 Limites: os adaptadores Node/HTTP fictício não executam runtime/nós/item linking n8n, Evolution, WhatsApp ou IA reais. PostgreSQL/JDBC da suíte é real descartável. Não comprova entrega externa ou exatamente uma vez; reserva durável/reconciliação e n8n isolado continuam pendentes. Sem dados/credenciais reais, envio externo, migração ou serviço novo. Branch fix/schema-timestamp, PR #2 para qa/test-automation, dependente do PR #1 ainda aberto; fora da main.
+
+
+## QA-BIA-047 — Texto final apenas Unicode ignorável (25/12/2026)
+
+A guarda final do remetente aceitava caracteres ignoráveis isolados como U+034F, U+FE0F e U+3164 e tentava HTTP. Reproduzido com o Code exportado e HTTP fictício, sem execução do grafo n8n. Agora a decisão de texto vazio inclui Default_Ignorable_Code_Point, como o filtro de entrada. Mensagem com conteúdo continua literal; não remove esses caracteres de texto, emoji ou URL válidos.
+
+Aceitação: seis casos JUnit negativos (incluindo Markdown e mistura com espaços/formatação) exigem erro Texto da resposta vazio, zero chamadas e nenhum item; um positivo compara saída completa e texto enviado em quatro mensagens válidas. Preservados os 437 casos anteriores; total previsto 444. Sonda local reproduziu três tentativas antigas e três recusas depois, mantendo texto com conteúdo. Conferir Actions/logs no PR #2.
+
+Limites: adaptadores Java/Node e HTTP fictício não executam runtime/item linking n8n, Evolution, WhatsApp ou IA reais. PostgreSQL da suíte é real descartável. Não comprova entrega externa ou exatamente uma vez; reserva durável/reconciliação e validação n8n isolada pendentes. Sem migração, dependência nova, dados reais ou envio externo. Branch fix/schema-timestamp para qa/test-automation, dependente do PR #1 aberto; fora da main.
