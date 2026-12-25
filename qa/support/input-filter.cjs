@@ -11,10 +11,14 @@ vm.runInContext(`
   const fixture = JSON.parse(payloadJSON);
   delete globalThis.payloadJSON;
   const $input = Object.freeze({ first: () => ({ json: fixture }) });
-  const console = Object.freeze({ log() {} });
+  const logs = [];
+  const console = Object.freeze({ log: (...args) => logs.push(args.map(String).join(' ')) });
 `, context, { timeout: 1000 });
 const result = new vm.Script('(function(){\n' + request.code + '\n})()', {
   filename: 'exported-input-filter.js'
 }).runInContext(context, { timeout: 1000 });
 if (!Array.isArray(result)) throw new Error('Filter must return an array');
-process.stdout.write(JSON.stringify(result));
+const output = request.captureLogs === true
+  ? { items: result, logs: vm.runInContext('logs', context, { timeout: 1000 }) }
+  : result;
+process.stdout.write(JSON.stringify(output));
