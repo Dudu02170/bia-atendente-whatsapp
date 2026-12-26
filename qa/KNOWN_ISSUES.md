@@ -441,3 +441,12 @@ A guarda final do remetente aceitava caracteres ignoráveis isolados como U+034F
 Aceitação: seis casos JUnit negativos (incluindo Markdown e mistura com espaços/formatação) exigem erro Texto da resposta vazio, zero chamadas e nenhum item; um positivo compara saída completa e texto enviado em quatro mensagens válidas. Preservados os 437 casos anteriores; total previsto 444. Sonda local reproduziu três tentativas antigas e três recusas depois, mantendo texto com conteúdo. Conferir Actions/logs no PR #2.
 
 Limites: adaptadores Java/Node e HTTP fictício não executam runtime/item linking n8n, Evolution, WhatsApp ou IA reais. PostgreSQL da suíte é real descartável. Não comprova entrega externa ou exatamente uma vez; reserva durável/reconciliação e validação n8n isolada pendentes. Sem migração, dependência nova, dados reais ou envio externo. Branch fix/schema-timestamp para qa/test-automation, dependente do PR #1 aberto; fora da main.
+
+
+## QA-BIA-048 — Destinatário com quebra de linha (26/12/2026)
+
+O remetente removia quebras ao normalizar telefone e trim aceitava JID com quebra externa. Quatro separadores (LF, CR, U+2028 e U+2029) reproduziram tentativas HTTP fictícias com dígitos unidos. Agora destinatário com esses separadores é recusado antes do HTTP, sem fallback, normalização corretiva ou retry. Telefones formatados em uma linha conservam o contrato existente.
+
+Aceitação: quatro casos JUnit parametrizados cobrem três posições/formas nos cinco aliases, incluindo primário inválido com fallback válido; exigem erro, zero chamadas e nenhum item. Os 444 casos anteriores ficam intactos, incluindo positivos de formatação/JID; 448 previstos. Sonda local executa o Code real com HTTP fictício; conferir Actions/logs no PR #2.
+
+Limites: Java/Node não executam runtime/item linking n8n, Evolution/WhatsApp/IA reais. PostgreSQL da suíte é descartável real. Sem garantia de entrega ou exatamente uma vez; reserva durável/reconciliação e n8n isolado pendentes. Sem produção, migração, dependência ou envio externo. Branch fix/schema-timestamp para qa/test-automation, PR #1 aberto; fora da main.

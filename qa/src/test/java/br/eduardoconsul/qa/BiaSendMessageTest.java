@@ -603,4 +603,20 @@ class BiaSendMessageTest {
       assertEquals(expected,out.path("result").get(0).path("json"));
     }
   }
+
+  @ParameterizedTest(name="destinatario com quebra de linha: {index}")
+  @ValueSource(strings={"\n","\r","\u2028","\u2029"})
+  void destinatarioMultilinhaNaoJuntaDigitosNemTentaHttp(String separator) throws Exception {
+    for(String field:new String[]{"numero","telefone","cliente.telefone","remoteJid","remote_jid_atual"}) {
+      for(String raw:new String[]{"550000"+separator+"000001",separator+"550000000001@s.whatsapp.net","550000000001"+separator}) {
+        var data=destinatarioPayload(field,JSON.valueToTree(raw));
+        if(field.equals("numero"))data.put("telefone","550000000099");
+        JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),
+          Map.of("response",Map.of("key",Map.of("id","qa-nao-usado"))));
+        assertEquals("Destinatário inválido para envio",out.path("error").path("message").asText());
+        assertEquals(0,out.path("calls").size(),"Sem normalizar multiline, fallback ou retry");
+        assertFalse(out.has("result"));
+      }
+    }
+  }
 }
