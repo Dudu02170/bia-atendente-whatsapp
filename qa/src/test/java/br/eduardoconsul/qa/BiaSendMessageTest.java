@@ -619,4 +619,32 @@ class BiaSendMessageTest {
       }
     }
   }
+
+  @ParameterizedTest(name="destinatario falsy invalido: {0}")
+  @ValueSource(strings={"false","0"})
+  void destinatarioInvalidoFalsyNaoSelecionaOutroTelefone(String raw) throws Exception {
+    for(String field:new String[]{"numero","telefone","cliente.telefone","remoteJid","remote_jid_atual"}) {
+      var data=destinatarioPayload(field,JSON.readTree(raw));
+      if(!field.equals("remote_jid_atual"))data.put("remote_jid_atual","550000000099@s.whatsapp.net");
+      JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),
+        Map.of("response",Map.of("key",Map.of("id","qa-nao-usado"))));
+      assertEquals("Destinatário inválido para envio",out.path("error").path("message").asText());
+      assertEquals(0,out.path("calls").size());assertFalse(out.has("result"));
+    }
+  }
+
+  @Test void destinatarioAusenteNuloOuVazioMantemFallbackTextual() throws Exception {
+    for(String raw:new String[]{"null","\"\"","ausente"}) {
+      var data=JSON.createObjectNode().put("telefone","550000000001").put("textoResposta","Resposta QA").put("message_id_atual","qa-fallback");
+      if(!raw.equals("ausente"))data.set("numero",JSON.readTree(raw));
+      var response=Map.of("key",Map.of("id","qa-confirmado"));
+      JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("response",response));
+      assertFalse(out.has("error"));assertEquals(1,out.path("calls").size());
+      com.fasterxml.jackson.databind.node.ObjectNode expected=data.deepCopy();
+      expected.put("numero","550000000001").put("remoteJid","").put("mensagem","").put("pushName","").put("enviado",true);
+      expected.set("bodyEnviado",JSON.valueToTree(Map.of("number","550000000001","text","Resposta QA")));
+      expected.set("response",JSON.valueToTree(response));
+      assertEquals(expected,out.path("result").get(0).path("json"));
+    }
+  }
 }

@@ -450,3 +450,12 @@ O remetente removia quebras ao normalizar telefone e trim aceitava JID com quebr
 Aceitação: quatro casos JUnit parametrizados cobrem três posições/formas nos cinco aliases, incluindo primário inválido com fallback válido; exigem erro, zero chamadas e nenhum item. Os 444 casos anteriores ficam intactos, incluindo positivos de formatação/JID; 448 previstos. Sonda local executa o Code real com HTTP fictício; conferir Actions/logs no PR #2.
 
 Limites: Java/Node não executam runtime/item linking n8n, Evolution/WhatsApp/IA reais. PostgreSQL da suíte é descartável real. Sem garantia de entrega ou exatamente uma vez; reserva durável/reconciliação e n8n isolado pendentes. Sem produção, migração, dependência ou envio externo. Branch fix/schema-timestamp para qa/test-automation, PR #1 aberto; fora da main.
+
+
+## QA-BIA-049 — Destinatário false/zero selecionava fallback (27/12/2026)
+
+A seleção por || tratava false e zero como ausência, podendo tentar HTTP para outro telefone. Agora seleciona o primeiro campo diferente de null/undefined/string vazia e valida o tipo antes do envio; false/zero são recusados sem fallback ou retry. Ausente, null e string vazia conservam o fallback textual. Não muda prioridade de aliases, formatação válida ou recibos.
+
+Aceitação: dois JUnit parametrizados cobrem false/zero nos cinco aliases, com fallback posterior quando existe, exigindo zero chamadas/nenhum item; um positivo compara saída completa para ausência/null/vazio com telefone textual. Os 448 anteriores permanecem; 451 previstos. Sonda local do Code real reproduziu duas trocas de destinatário antes e duas recusas depois. Conferir Actions/logs no PR #2.
+
+Limites: Java/Node e HTTP fictício não executam n8n/item linking, Evolution, WhatsApp ou IA reais. PostgreSQL da suíte é descartável real. Sem garantia de entrega/exatamente uma vez; reserva durável/reconciliação e n8n isolado pendentes. Sem migração, dependência nova, produção ou envio externo. Branch fix/schema-timestamp para qa/test-automation, PR #1 aberto; fora da main.
