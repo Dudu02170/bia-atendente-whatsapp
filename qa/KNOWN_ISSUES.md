@@ -459,3 +459,12 @@ A seleção por || tratava false e zero como ausência, podendo tentar HTTP para
 Aceitação: dois JUnit parametrizados cobrem false/zero nos cinco aliases, com fallback posterior quando existe, exigindo zero chamadas/nenhum item; um positivo compara saída completa para ausência/null/vazio com telefone textual. Os 448 anteriores permanecem; 451 previstos. Sonda local do Code real reproduziu duas trocas de destinatário antes e duas recusas depois. Conferir Actions/logs no PR #2.
 
 Limites: Java/Node e HTTP fictício não executam n8n/item linking, Evolution, WhatsApp ou IA reais. PostgreSQL da suíte é descartável real. Sem garantia de entrega/exatamente uma vez; reserva durável/reconciliação e n8n isolado pendentes. Sem migração, dependência nova, produção ou envio externo. Branch fix/schema-timestamp para qa/test-automation, PR #1 aberto; fora da main.
+
+
+## QA-BIA-050 — Status explícito perdido no diagnóstico de falha (28/12/2026)
+
+O catch do remetente usava || para erroStatus: statusCode=0 era omitido ou substituído por response.statusCode, como 503. A escolha agora usa a presença do campo primário, preservando seu valor literal inclusive zero/false/vazio/null; só consulta o status da resposta quando o primário está ausente. Não interpreta esses valores como status HTTP válido, recibo ou falha definitiva; enviado=false/resultadoEnvio=indeterminado e uma única tentativa permanecem.
+
+Aceitação: quatro JUnit parametrizados com status falsy explícito, com/sem status alternativo, comparam saída completa e correlação; um positivo cobre status primário ausente e fallback literal. Os 451 anteriores e asserções ficam intactos, total previsto 456. Sonda do Code exportado/HTTP fictício reproduz perda/troca anterior e compara diagnósticos corrigidos. Conferir Actions/logs antes de declarar a suíte aprovada. Grafo/demais nós, schema/migrações, adaptadores e dependências preservados.
+
+Limites: Java/Node com HTTP fictício não executam runtime/item linking n8n ou Evolution/WhatsApp/IA reais. PostgreSQL/JDBC da suíte é real descartável. Sem garantia de entrega/exatamente uma vez; reserva durável/reconciliação e n8n isolado continuam pendentes. Sem produção, envio externo, migração ou dependência nova. Branch fix/schema-timestamp para qa/test-automation, PR #2 dependente do PR #1 aberto; fora da main.

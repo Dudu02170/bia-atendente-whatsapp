@@ -647,4 +647,46 @@ class BiaSendMessageTest {
       assertEquals(expected,out.path("result").get(0).path("json"));
     }
   }
+
+  @ParameterizedTest(name="status de erro explicito preservado: {0}")
+  @ValueSource(strings={"0","false","\"\"","null"})
+  void statusDeErroExplicitoNaoSomeNemUsaFallbackPorSerFalsy(String statusJson) throws Exception {
+    JsonNode status=JSON.readTree(statusJson);
+    for(boolean nested:new boolean[]{false,true}) {
+      var failure=JSON.createObjectNode().put("message","Falha status QA").put("error","Corpo primario QA");
+      failure.set("statusCode",status);
+      if(nested)failure.putObject("response").put("statusCode",503).put("body","Corpo resposta QA");
+      var data=JSON.createObjectNode().put("numero","550000000001").put("textoResposta","Resposta QA")
+        .put("message_id_atual","qa-status-literal").put("mensagem_origem_id",7).put("metadataQA","preservado");
+      JsonNode original=data.deepCopy();
+      JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("throwValue",failure));
+      assertFalse(out.has("error"));assertRequest(out);assertEquals(1,out.path("result").size());
+      var expected=data.deepCopy();
+      expected.put("enviado",false).put("resultadoEnvio","indeterminado").put("erroMensagem","Falha status QA");
+      expected.set("erroStatus",status);
+      expected.put("erroBody",nested?"Corpo resposta QA":"Corpo primario QA");
+      expected.set("bodyEnviado",JSON.valueToTree(Map.of("number","550000000001","text","Resposta QA")));
+      assertEquals(expected,out.path("result").get(0).path("json"),"Diagnostico literal sem inferir outro status ou confirmar envio");
+      assertEquals(original,data);
+    }
+  }
+
+  @Test void statusAusenteUsaDiagnosticoDaRespostaSemRepetirTentativa() throws Exception {
+    for(String raw:new String[]{"0","false","\"\"","null","503"}) {
+      JsonNode status=JSON.readTree(raw);
+      var failure=JSON.createObjectNode().put("message","Falha status QA");
+      var response=failure.putObject("response").put("body","Corpo resposta QA");
+      response.set("statusCode",status);
+      var data=JSON.createObjectNode().put("numero","550000000001").put("textoResposta","Resposta QA")
+        .put("message_id_atual","qa-status-fallback").put("mensagem_origem_id",7);
+      JsonNode out=runEnvelope(Map.of("autorizado",true,"dados_envio",data),Map.of("throwValue",failure));
+      assertFalse(out.has("error"));assertRequest(out);assertEquals(1,out.path("result").size());
+      var expected=data.deepCopy();
+      expected.put("enviado",false).put("resultadoEnvio","indeterminado").put("erroMensagem","Falha status QA")
+        .put("erroBody","Corpo resposta QA");
+      expected.set("erroStatus",status);
+      expected.set("bodyEnviado",JSON.valueToTree(Map.of("number","550000000001","text","Resposta QA")));
+      assertEquals(expected,out.path("result").get(0).path("json"));
+    }
+  }
 }
