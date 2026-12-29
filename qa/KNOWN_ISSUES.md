@@ -468,3 +468,12 @@ O catch do remetente usava || para erroStatus: statusCode=0 era omitido ou subst
 Aceitação: quatro JUnit parametrizados com status falsy explícito, com/sem status alternativo, comparam saída completa e correlação; um positivo cobre status primário ausente e fallback literal. Os 451 anteriores e asserções ficam intactos, total previsto 456. Sonda do Code exportado/HTTP fictício reproduz perda/troca anterior e compara diagnósticos corrigidos. Conferir Actions/logs antes de declarar a suíte aprovada. Grafo/demais nós, schema/migrações, adaptadores e dependências preservados.
 
 Limites: Java/Node com HTTP fictício não executam runtime/item linking n8n ou Evolution/WhatsApp/IA reais. PostgreSQL/JDBC da suíte é real descartável. Sem garantia de entrega/exatamente uma vez; reserva durável/reconciliação e n8n isolado continuam pendentes. Sem produção, envio externo, migração ou dependência nova. Branch fix/schema-timestamp para qa/test-automation, PR #2 dependente do PR #1 aberto; fora da main.
+
+
+## QA-BIA-051 — Body nulo reaproveitava evento externo (29/12/2026)
+
+Reproduzido no Code exportado: a seleção por ?? tratava body:null como body ausente e processava event/data externos, produzindo item apesar do envelope vazio. Agora a presença da propriedade body define a origem: body explícito inválido é descartado; apenas entrada sem body aceita o formato direto legado. Body válido tem prioridade integral, sem misturar campos externos.
+
+Aceitação: seis casos JUnit com evento externo válido e body null/false/0/vazio/array/objeto vazio exigem itens e logs vazios, sem mutação; um positivo compara saída completa do evento direto e do body válido com campos externos conflitantes. Asserções e 456 casos anteriores preservados. Sonda local reproduziu o defeito anterior, aprovou oito verificações corrigidas e a sintaxe dos 12 Code; confirmar regressão integral no Actions antes de declarar aprovação.
+
+Limites: testes do filtro executam somente o Code exportado com adaptador Node e dados fictícios, sem runtime/nós/item linking n8n, webhook HTTP, IA, Evolution ou WhatsApp reais. PostgreSQL da suíte é real descartável. Reserva durável/reconciliação e n8n isolado seguem pendentes. Sem produção, envio externo, dependência ou migração nova. PR #2 para qa/test-automation depende do PR #1 aberto; fora da main.

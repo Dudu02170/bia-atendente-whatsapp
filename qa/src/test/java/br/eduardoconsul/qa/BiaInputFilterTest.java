@@ -525,4 +525,29 @@ class BiaInputFilterTest {
     assertEquals(type, result.get(0).path("json").path("tipoMensagem").asText());
     assertEquals(result, runFilter(JSON.createObjectNode().set("body", event)));
   }
+  @ParameterizedTest(name = "body explícito inválido não usa evento externo: {0}")
+  @ValueSource(strings = {"null", "false", "0", "\"\"", "[]", "{}"})
+  void bodyExplicitoInvalidoNaoReaproveitaMetadadosExternos(String bodyJson) throws Exception {
+    ObjectNode input = validEvent();
+    input.set("body", JSON.readTree(bodyJson));
+    JsonNode original = input.deepCopy();
+    JsonNode result = executeFilter(input, true);
+    assertEquals(JSON.createArrayNode(), result.path("items"), "Sem item para persistência, IA ou envio");
+    assertEquals(JSON.createArrayNode(), result.path("logs"), "Sem exposição dos campos externos");
+    assertEquals(original, input);
+  }
+
+  @Test void bodyValidoTemPrioridadeSemMisturarCamposDoEventoExterno() throws Exception {
+    ObjectNode event = validEvent();
+    JsonNode expected = runFilter(event);
+    assertEquals(1, expected.size(), "Evento direto sem body continua aceito");
+    ObjectNode input = validEvent();
+    ((ObjectNode) input.path("data").path("message")).put("conversation", "Metadado externo QA");
+    ((ObjectNode) input.path("data").path("key")).put("id", "qa-externo");
+    input.set("body", event);
+    JsonNode original = input.deepCopy();
+    assertEquals(expected, runFilter(input), "Toda a saída deve vir do body, sem misturar identidades");
+    assertEquals(original, input);
+  }
+
 }
