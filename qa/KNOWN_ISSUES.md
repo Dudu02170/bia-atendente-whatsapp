@@ -477,3 +477,12 @@ Reproduzido no Code exportado: a seleção por ?? tratava body:null como body au
 Aceitação: seis casos JUnit com evento externo válido e body null/false/0/vazio/array/objeto vazio exigem itens e logs vazios, sem mutação; um positivo compara saída completa do evento direto e do body válido com campos externos conflitantes. Asserções e 456 casos anteriores preservados. Sonda local reproduziu o defeito anterior, aprovou oito verificações corrigidas e a sintaxe dos 12 Code; confirmar regressão integral no Actions antes de declarar aprovação.
 
 Limites: testes do filtro executam somente o Code exportado com adaptador Node e dados fictícios, sem runtime/nós/item linking n8n, webhook HTTP, IA, Evolution ou WhatsApp reais. PostgreSQL da suíte é real descartável. Reserva durável/reconciliação e n8n isolado seguem pendentes. Sem produção, envio externo, dependência ou migração nova. PR #2 para qa/test-automation depende do PR #1 aberto; fora da main.
+
+
+## QA-BIA-052 — Espaços estruturais na detecção de intenção (30/12/2026)
+
+Frases de catálogo/lead Facebook com tabulação, quebra de linha ou espaços repetidos não correspondiam aos termos e caíam no atendimento geral. A projeção texto_normalizado agora reduz espaços consecutivos a um espaço; mensagem_atual e mensagem_detectada permanecem literais. Precedência das intenções, grafo e demais nós preservados.
+
+Aceitação: seis novos JUnit executam o Code exportado com adaptador Node mínimo (três catálogo, dois Facebook e um geral literal), comparam saída completa/metadados e entrada intacta. Os 463 anteriores permanecem; 469 previstos, conferir Actions/logs. Sonda reproduziu cinco desvios e aprovou correção/preservação; sintaxe dos 12 Code aprovada.
+
+Limites: não executa runtime/nós/item linking n8n, webhook, IA, Evolution ou WhatsApp reais. PostgreSQL da suíte é real descartável. Sem produção/envio externo, migração ou dependência nova. Reserva durável/reconciliação e n8n isolado seguem pendentes. Branch fix/schema-timestamp, PR #2 para qa/test-automation depende do #1 aberto; fora da main.
