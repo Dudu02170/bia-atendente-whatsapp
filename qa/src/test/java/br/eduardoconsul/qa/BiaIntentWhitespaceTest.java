@@ -45,6 +45,19 @@ class BiaIntentWhitespaceTest {
     verify(message, "atendimento_geral");
   }
 
+
+  @ParameterizedTest
+  @ValueSource(strings = {"Você catalogou meu pedido?", "Quem descatalogou o item?", "Já recatalogou a solicitação?"})
+  void verboNaoEUmPedidoDeCatalogo(String message) throws Exception {
+    verify(message, "atendimento_geral");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"Pode enviar o catálogo?", "Quero os catálogos.", "CATALOGO"})
+  void catalogoSingularPluralEAcentuadoContinuaReconhecido(String message) throws Exception {
+    verify(message, "catalogo_produtos");
+  }
+
   private static void verify(String message, String intent) throws Exception {
     ObjectNode input = JSON.createObjectNode().put("mensagem_atual", message).put("remoteJid", "550000000001@s.whatsapp.net");
     input.putObject("metadataQA").put("preservar", true);
