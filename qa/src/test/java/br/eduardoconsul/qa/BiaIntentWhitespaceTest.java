@@ -58,6 +58,18 @@ class BiaIntentWhitespaceTest {
     verify(message, "catalogo_produtos");
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"Oi,bom dia!", "Olá:tudo bem?", "Bom dia;tudo bem!"})
+  void pontuacaoEntreSaudacoesSeparaPalavrasSemAlterarMensagem(String message) throws Exception {
+    verify(message, "saudacao");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"b.o.m d.i.a", "o.i"})
+  void pontuacaoNaoConcatenaLetrasParaInventarSaudacao(String message) throws Exception {
+    verify(message, "atendimento_geral");
+  }
+
   private static void verify(String message, String intent) throws Exception {
     ObjectNode input = JSON.createObjectNode().put("mensagem_atual", message).put("remoteJid", "550000000001@s.whatsapp.net");
     input.putObject("metadataQA").put("preservar", true);

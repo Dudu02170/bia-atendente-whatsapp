@@ -495,3 +495,12 @@ A busca por substring catalogo classificava catalogou/descatalogou/recatalogou c
 Aceitação: seis JUnit novos usam o Code exportado e adaptador mínimo existente (três falsos positivos e três pedidos válidos), com saída completa/entrada preservada. Os 469 anteriores intactos; 475 previstos, conferir Actions/logs. Sonda reproduziu três desvios e verificou correção/três positivos; sintaxe dos 12 Code aprovada.
 
 Limites: sem runtime/nós/item linking n8n, webhook, IA/Evolution/WhatsApp reais. PostgreSQL da suíte é descartável real. Reserva durável/reconciliação e n8n isolado continuam pendentes. Sem migração, dependência, produção ou envio externo. Branch fix/schema-timestamp para qa/test-automation, PR #2 depende do #1 aberto; fora da main.
+
+
+## QA-BIA-054 — Pontuação concatenava palavras na saudação (01/01/2027)
+
+A projeção textoSemPontuacao apagava pontuação em vez de separar palavras: Oi,bom dia!/Olá:tudo bem?/Bom dia;tudo bem! caíam no atendimento geral, enquanto b.o.m d.i.a e o.i viravam saudações ao juntar letras. Agora a pontuação prevista vira espaço antes da compactação existente. Mensagem original/detectada, texto_normalizado e precedência de catálogo/Facebook ficam preservados. Não é compreensão geral de intenção.
+
+Aceitação: cinco JUnit parametrizados novos executam o Code exportado com o adaptador Node existente, comparam saída completa/metadados e entrada intacta. Os 475 anteriores e asserções permanecem; 480 previstos. Sonda local reproduz os cinco desvios e confere correção e positivos preservados; JSON/sintaxe de todos os Code aprovados. Conferir Actions/logs no PR #2.
+
+Limites: não executa runtime/nós/item linking n8n, webhook, IA/Evolution/WhatsApp reais. PostgreSQL/JDBC da suíte é real descartável. Reserva durável/reconciliação e validação n8n isolada seguem pendentes. Sem produção, envio externo, migração ou dependência nova. Branch fix/schema-timestamp para qa/test-automation, dependente do PR #1 aberto; fora da main.
